@@ -45,7 +45,7 @@ def _thumb_path(stored_name):
 
 def _make_thumb(source, stored_name):
     """A small JPEG preview, turned the right way up (phone photos carry EXIF
-    rotation). Returns True if one was written."""
+    rotation). Returns its shape (width / height) if one was written, else None."""
     from PIL import Image, ImageOps
 
     try:
@@ -55,10 +55,10 @@ def _make_thumb(source, stored_name):
             path = _thumb_path(stored_name)
             path.parent.mkdir(parents=True, exist_ok=True)
             img.convert("RGB").save(path, "JPEG", quality=82)
-        return True
+            return round(img.width / img.height, 3)
     except Exception:  # noqa: BLE001 — a preview is best-effort
         current_app.logger.exception("Couldn't make a thumbnail for %s", stored_name)
-        return False
+        return None
 
 
 attachment_blueprint = Blueprint("attachments", __name__, url_prefix="/attachments")
@@ -74,6 +74,7 @@ def _attachment_payload(attachment):
         "event_id": attachment.event_id,
         "time": attachment.receipt_time.strftime("%H:%M") if attachment.receipt_time else None,
         "is_image": attachment.mime_type.startswith("image/"),
+        "ratio": attachment.ratio,
     }
 
 
@@ -164,6 +165,7 @@ def upload_attachment():
     storage_path = folder / stored_name
     upload.save(storage_path)
 
+    ratio = None   # a PDF has no preview, so no shape of its own
     if is_image:
         from PIL import Image
 
@@ -191,7 +193,7 @@ def upload_attachment():
             return jsonify({
                 "status": "error", "message": "That photo couldn't be read. Try another format.",
             }), 400
-        _make_thumb(storage_path, stored_name)
+        ratio = _make_thumb(storage_path, stored_name)
 
     attachment = Attachment(
         daily_log_id=daily_log.id,
@@ -200,6 +202,7 @@ def upload_attachment():
         mime_type="application/pdf" if is_pdf else mime,
         size_bytes=storage_path.stat().st_size,
         receipt_time=receipt_time(request.form, date),
+        ratio=ratio,
     )
     db.session.add(attachment)
     db.session.commit()
@@ -289,7 +292,7 @@ def attachment_thumb(attachment_id):
     path = _thumb_path(attachment.stored_name)
     if not path.exists():   # older uploads: make it now
         source = pathlib.Path(current_app.config["ATTACHMENT_DIR"]) / attachment.stored_name
-        if not _make_thumb(source, attachment.stored_name):
+        if _make_thumb(source, attachment.stored_name) is None:
             return jsonify({"status": "error", "message": "No preview."}), 404
     response = send_from_directory(path.parent, path.name, mimetype="image/jpeg", max_age=86400)
     return _safe_headers(response)

@@ -382,7 +382,8 @@ def test_only_photos_and_pdfs_are_accepted(authed_client):
     assert r.status_code == 400
     r = _upload(authed_client, 2026, 5, 11, filename="ticket.pdf", mime="application/pdf",
                 content=b"%PDF-1.4 minimal")
-    assert r.status_code == 200 and r.json["attachment"]["is_image"] is False
+    att = r.json["attachment"]
+    assert r.status_code == 200 and att["is_image"] is False and att["ratio"] is None
 
 
 def test_heic_becomes_jpeg_with_a_thumbnail(authed_client):
@@ -395,6 +396,7 @@ def test_heic_becomes_jpeg_with_a_thumbnail(authed_client):
                 content=buf.getvalue())
     att = r.json["attachment"]
     assert att["filename"] == "IMG_4021.jpg" and att["mime_type"] == "image/jpeg"
+    assert att["ratio"] == 0.75                      # its shape, for its tile in the mosaic
     full = authed_client.get(f"/attachments/{att['id']}")
     assert full.headers["Content-Type"] == "image/jpeg"
     assert full.headers["X-Content-Type-Options"] == "nosniff"

@@ -516,7 +516,8 @@ function renderEntryCard(event) {
         </div>`;
 }
 
-/** One attachment tile: a real thumbnail for photos, an icon card for PDFs. */
+/** One attachment tile, its photo's own shape in the mosaic (index.css): a real thumbnail for
+ *  photos, an icon card, a page's shape, for PDFs. */
 function attachmentTile(a, { small = false } = {}) {
     const name = escapeHtml(a.filename);
     const caption = a.caption ? escapeHtml(a.caption) : '';
@@ -524,7 +525,7 @@ function attachmentTile(a, { small = false } = {}) {
         ? `<img src="${appUrl(`/attachments/${a.id}/thumb`)}" alt="${caption || name}" loading="lazy">`
         : `<span class="attachment-icon"><i class="fas fa-file-pdf" aria-hidden="true"></i><span>${name}</span></span>`;
     return `
-        <div class="attachment-tile${small ? ' small' : ''}" data-attachment-id="${a.id}">
+        <div class="attachment-tile${small ? ' small' : ''}" data-attachment-id="${a.id}"${a.ratio ? ` style="--r: ${a.ratio}"` : ''}>
             <button type="button" class="attachment-open" data-act="view-attachment" title="${caption || name}" aria-label="Open ${caption || name}">${preview}</button>
             ${small ? '' : `<button type="button" class="attachment-delete" data-act="delete-attachment" title="Delete" aria-label="Delete ${name}"><i class="fas fa-times"></i></button>`}
             ${caption && !small ? `<div class="attachment-caption">${caption}</div>` : ''}

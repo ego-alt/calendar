@@ -1111,17 +1111,27 @@ h2 {
     margin: var(--space-4) 0 var(--space-2);
     text-transform: none;
 }
+/* A mosaic: rows of one height, each tile as wide as its photo's shape (--r, width / height;
+   a page's for a PDF), the row's spare room shared out by shape so every tile keeps it. The
+   last row isn't stretched to fill. A very long receipt or panorama is kept between 0.4 and
+   2.5 (--shape), cropped there, so it stays a tile you can see. */
 .attachments-grid {
-    columns: auto;                       /* was a masonry of narrow strips */
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+    --row: 120px;
+    columns: auto;
+    display: flex;
+    flex-wrap: wrap;
     gap: var(--space-2);
 }
-.attachment-tile { margin: 0; }
+.attachments-grid::after { content: ""; flex-grow: 1000000; }
+.attachment-tile {
+    --shape: clamp(0.4, var(--r, 0.75), 2.5);
+    flex: calc(var(--shape) * 100) 1 calc(var(--shape) * var(--row));
+    margin: 0;
+}
 .attachment-open {
     display: block;
     width: 100%;
-    aspect-ratio: 3 / 4;
+    aspect-ratio: var(--shape);
     padding: 0;
     border: 1px solid var(--color-border-soft);
     border-radius: var(--radius-sm);
@@ -1147,8 +1157,7 @@ h2 {
     white-space: nowrap;
 }
 .entry-attachments { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-2); }
-.attachment-tile.small { width: 48px; }
-.attachment-tile.small .attachment-open { aspect-ratio: 1; }
+.attachment-tile.small { flex: none; width: calc(48px * var(--shape)); }   /* a row 48px high, each its shape */
 .attachment-tile.small .attachment-icon span { display: none; }
 .upload-progress { margin: calc(-1 * var(--space-3)) 0 var(--space-3); }
 button.diary-file { border: 0; cursor: zoom-in; font: inherit; }

@@ -102,6 +102,8 @@ class Attachment(db.Model):
     caption = db.Column(db.String, nullable=True)
     # The date and time on a receipt, as the scanner read it: links it to its entry.
     receipt_time = db.Column(db.DateTime, nullable=True)
+    # A photo's shape (width / height, the right way up): its tile in the mosaic is that shape.
+    ratio = db.Column(db.Float, nullable=True)
     # Optional: the entry this receipt/ticket belongs to (else it's the day's).
     event_id = db.Column(
         db.Integer, db.ForeignKey("events.id", ondelete="SET NULL"), nullable=True, index=True
