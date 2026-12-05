@@ -38,10 +38,10 @@ def test_the_user_header_needs_the_proxy_secret_when_one_is_set(app, client):
 
     def get(**headers):
         g.pop("_login_user", None)      # the tests' one app context would keep the last request's user
-        return client.get("/", headers=headers).status_code
+        return client.get("/events/suggestions", headers=headers).status_code
 
     for sent in ({}, {"X-Internal-Auth": "wrong"}, {"X-Internal-Auth": "s3cret-and-more"}, {"X-Internal-Auth": "ś"}):
-        assert get(**{"X-Forwarded-User": "mallory", **sent}) != 200
+        assert get(**{"X-Forwarded-User": "mallory", **sent}) == 401
     assert User.query.filter_by(username="mallory").count() == 0
     assert get(**{"X-Forwarded-User": "ellery", "X-Internal-Auth": "s3cret"}) == 200
-    assert get(**{"X-Forwarded-User": "ellery"}) != 200
+    assert get(**{"X-Forwarded-User": "ellery"}) == 401
