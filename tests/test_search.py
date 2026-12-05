@@ -198,3 +198,33 @@ def test_words_still_find_entries_when_the_model_cant_run(authed_client, monkeyp
     resp = authed_client.get("/search/data?q=harbour")
     assert resp.status_code == 200
     assert [r["name"] for r in resp.get_json()["results"]] == ["Dinner at the harbour"]
+
+
+def test_the_model_is_let_go_when_idle_and_loaded_again_when_needed(monkeypatch):
+    """The model is loaded on first use and released after MODEL_IDLE unused, its memory
+    handed back; the next use loads it again. (fastembed is stood in for: the release
+    logic is what's tested, not the model.)"""
+    import sys
+    import types
+
+    loads = []
+
+    class FakeModel:
+        def __init__(self, **kwargs):
+            loads.append(kwargs["model_name"])
+
+    monkeypatch.setitem(sys.modules, "fastembed", types.SimpleNamespace(TextEmbedding=FakeModel))
+    monkeypatch.setattr(search_index, "MODEL_IDLE", 0)          # no idle thread in the test
+    monkeypatch.setattr(search_index, "_model", None)
+    clock = [1000.0]
+    monkeypatch.setattr(search_index.time, "monotonic", lambda: clock[0])
+
+    first = search_index._get_model()
+    assert search_index._get_model() is first and len(loads) == 1
+    clock[0] += 599
+    assert search_index.release_model(600) is False              # used 599 s ago: kept
+    clock[0] += 2
+    assert search_index.release_model(600) is True               # 601 s: let go
+    assert search_index._model is None
+    assert search_index.release_model(600) is False              # nothing left to let go
+    assert search_index._get_model() is not first and len(loads) == 2

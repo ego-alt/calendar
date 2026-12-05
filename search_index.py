@@ -13,10 +13,13 @@ Brute-force numpy cosine is ample for a personal diary's scale; if the corpus
 ever grows large, sqlite-vec is a drop-in replacement for the dense half.
 """
 
+import ctypes
+import gc
 import hashlib
 import os
 import re
 import threading
+import time
 from datetime import datetime
 
 import numpy as np
@@ -34,25 +37,64 @@ _RRF_K = 60  # Reciprocal Rank Fusion constant
 # Tunable via env for the deployment's corpus/model.
 DENSE_MIN_SCORE = float(os.environ.get("SEARCH_DENSE_MIN_SCORE", "0.6"))
 
+# The model takes about 170 MB once loaded, and more as it embeds long entries, for
+# what's used a few times a day (a save, a search). So it's loaded when first needed
+# and let go after MODEL_IDLE seconds unused, its memory handed back to the system:
+# the worker sits near 110 MB instead of 300. Loading again takes about a second on
+# the Pi (2 s the first time, importing fastembed), paid by the next save or search.
+MODEL_IDLE = float(os.environ.get("SEARCH_MODEL_IDLE", "600"))
+
 _model = None
 _model_lock = threading.Lock()
+_last_used = 0.0
+_reaper = None
 
 
 def _get_model():
-    """Lazily load the embedding model as a process-wide singleton."""
-    global _model
-    if _model is None:
-        with _model_lock:
-            if _model is None:
-                from fastembed import TextEmbedding
+    """The embedding model, loaded if it isn't (a process-wide singleton)."""
+    global _model, _last_used, _reaper
+    with _model_lock:
+        if _model is None:
+            from fastembed import TextEmbedding
 
-                # FASTEMBED_CACHE_PATH points at the model baked into the image
-                # at build time, so runtime needs no network (see Dockerfile).
-                _model = TextEmbedding(
-                    model_name=EMBED_MODEL,
-                    cache_dir=os.environ.get("FASTEMBED_CACHE_PATH") or None,
-                )
-    return _model
+            # FASTEMBED_CACHE_PATH points at the model baked into the image
+            # at build time, so runtime needs no network (see Dockerfile).
+            _model = TextEmbedding(
+                model_name=EMBED_MODEL,
+                cache_dir=os.environ.get("FASTEMBED_CACHE_PATH") or None,
+            )
+            if _reaper is None and MODEL_IDLE > 0:
+                _reaper = threading.Thread(target=_release_when_idle, name="search-model-idle", daemon=True)
+                _reaper.start()
+        _last_used = time.monotonic()
+        return _model
+
+
+def release_model(idle: float = 0.0) -> bool:
+    """Let the model go if it's been unused for `idle` seconds; True if it went. A call
+    still embedding keeps its own reference, so nothing in use is pulled away."""
+    global _model
+    with _model_lock:
+        if _model is None or time.monotonic() - _last_used < idle:
+            return False
+        _model = None
+    gc.collect()
+    _trim()
+    return True
+
+
+def _release_when_idle():
+    while True:
+        time.sleep(min(60.0, MODEL_IDLE))
+        release_model(MODEL_IDLE)
+
+
+def _trim():
+    """Hand freed memory back to the system (glibc keeps it otherwise)."""
+    try:
+        ctypes.CDLL("libc.so.6").malloc_trim(0)
+    except (OSError, AttributeError):    # not glibc (macOS, musl): nothing to do
+        pass
 
 
 def _normalize(raw):
