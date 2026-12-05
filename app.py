@@ -35,6 +35,9 @@ def create_app(config=None):
         "ATTACHMENT_DIR", str(pathlib.Path(app.instance_path) / "attachments")
     )
     app.config["AUTH_PROXY_HEADER"] = os.environ.get("AUTH_PROXY_HEADER") or None
+    # When set, the header is believed only with this as X-Internal-Auth, which nginx and the
+    # MCP server send: another container on the network can't then call the app as you.
+    app.config["INTERNAL_AUTH_SECRET"] = os.environ.get("INTERNAL_AUTH_SECRET") or None
     _app_root = os.environ.get("APPLICATION_ROOT", "").strip()
     app.config["APPLICATION_ROOT"] = _app_root if _app_root else "/"
     if config:
