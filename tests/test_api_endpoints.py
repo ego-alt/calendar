@@ -50,6 +50,18 @@ def test_range_lists_overlapping_entries(authed_client):
     assert [e["name"] for e in res["events"]] == ["After"]
 
 
+def test_range_carries_each_days_mood_and_note_but_not_the_marker(authed_client):
+    authed_client.post("/mood/update", json={"year": 2026, "month": 3, "day": 2, "mood": "good"})
+    authed_client.post("/mood/note", json={"year": 2026, "month": 3, "day": 3, "note": "Quiet day.", "base": ""})
+    authed_client.post("/mood/update", json={"year": 2026, "month": 3, "day": 9, "mood": "low"})
+    authed_client.post("/mood/marker/toggle", json={"year": 2026, "month": 3, "day": 4})
+    res = authed_client.get("/events/range?from=2026-03-01&to=2026-03-07").get_json()
+    assert res["days"] == [
+        {"date": "2026-03-02", "mood": "good", "note": None},
+        {"date": "2026-03-03", "mood": None, "note": "Quiet day."},
+    ], "only days with something to say, inside the range, and no marker"
+
+
 def test_range_rejects_bad_input(authed_client):
     assert authed_client.get("/events/range?from=nope&to=2026-03-01").status_code == 400
     assert authed_client.get("/events/range?from=2026-03-05&to=2026-03-01").status_code == 400

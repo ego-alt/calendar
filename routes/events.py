@@ -411,8 +411,9 @@ MAX_RANGE_DAYS = 366
 @json_login_required
 def range_events():
     """Entries overlapping ``from``..``to`` (ISO dates, both inclusive), with
-    their moments. For programmatic clients (the MCP server); the calendar UI
-    asks per day / month."""
+    their moments, and each day's mood and note where it has one. For
+    programmatic clients (the MCP server); the calendar UI asks per day / month.
+    The day marker is private and never leaves here."""
     try:
         start_date = datetime.strptime(request.args.get("from", ""), "%Y-%m-%d")
         end_date = datetime.strptime(request.args.get("to", ""), "%Y-%m-%d") + timedelta(days=1)
@@ -434,4 +435,12 @@ def range_events():
             **retrieve_event_data(event),
             "subevents": [retrieve_event_data(s) for s in subevents],
         })
-    return jsonify({"status": "success", "events": events_data})
+    days = [
+        {"date": log.date.isoformat(), "mood": log.mood_key, "note": log.note}
+        for log in DailyLog.query.filter(
+            DailyLog.user_id == current_user.id,
+            DailyLog.date >= start_date.date(), DailyLog.date < end_date.date(),
+        ).order_by(DailyLog.date)
+        if log.mood_key or log.note
+    ]
+    return jsonify({"status": "success", "events": events_data, "days": days})
