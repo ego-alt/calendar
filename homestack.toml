@@ -1,0 +1,7 @@
+# How the home stack runs this app (see the dashboard's docs/APPS.md).
+title = "Calendar"
+description = "Diary, moods and photos"
+icon = "icon.svg"
+accent = "#00d5be"
+port = 5002
+data = "/app/instance"

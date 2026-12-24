@@ -36,8 +36,11 @@ ENV FLASK_ENV=production
 ENV FLASK_APP=app:create_app
 
 # Expose the port that the app will run on
-EXPOSE 8001
+EXPOSE 5002
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD ["python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5002/healthz')"]
 
 # Apply pending migrations, then start the Flask application via Gunicorn.
 # Straight from the virtualenv: `uv run` would install the dev tools on every start.
-CMD ["sh", "-c", ".venv/bin/flask db upgrade && exec .venv/bin/gunicorn 'app:create_app()' --bind 0.0.0.0:8001 --workers 3 --timeout 120 --worker-class sync"]
+# One worker with threads: each worker loads its own copy of the search model (~150 MB),
+# and the Pi has 1.8 GB for the whole stack.
+CMD ["sh", "-c", ".venv/bin/flask db upgrade && exec .venv/bin/gunicorn 'app:create_app()' --bind 0.0.0.0:5002 --workers 1 --threads 8 --timeout 120 --worker-class gthread"]
