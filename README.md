@@ -39,7 +39,7 @@ AUTH_PROXY_HEADER=X-Forwarded-User
 APPLICATION_ROOT=/calendar
 ```
 
-Leave both unset for standalone development. After adding a user in the dashboard, run `uv run python scripts/sync_household_users.py` there.
+Leave both unset for standalone development. Accounts are created on first visit.
 
 Commits merged to `master` that pass CI deploy to the Pi on their own (see the dashboard README). The database is `instance/events.db`; the container applies migrations when it starts.
 
