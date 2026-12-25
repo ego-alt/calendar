@@ -28,7 +28,7 @@ uv run flask --app app:create_app run --port 8001   # http://127.0.0.1:8001
 
 On an Intel Mac `uv sync` fails: the locked `onnxruntime` (used by search) has no wheel for it. Use another machine, or a separate environment with `onnxruntime<1.20`.
 
-Tests and lint: `uv run pytest` and `uv run ruff check .`
+Tests and lint: `uv run pytest` and `uvx ruff@0.9.7 check .`
 
 ## Home stack
 

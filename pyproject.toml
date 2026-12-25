@@ -19,11 +19,14 @@ dependencies = [
     "packaging==24.2",
     "pillow>=13.0",
     "pillow-heif>=0.18",
-    "pytest>=9.0.3",
-    "ruff==0.9.7",
     "sqlalchemy==2.0.38",
     "typing-extensions==4.12.2",
     "werkzeug>=3.1.9",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.3",
 ]
 
 [tool.pytest.ini_options]
