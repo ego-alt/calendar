@@ -38,4 +38,4 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --start-interval=1s C
 # Apply pending migrations, then start the Flask application via Gunicorn.
 # One worker with threads: each worker loads its own copy of the search model (~150 MB),
 # and the Pi has 1.8 GB for the whole stack.
-CMD ["sh", "-c", ".venv/bin/flask db upgrade && exec .venv/bin/gunicorn 'app:create_app()' --bind 0.0.0.0:5002 --workers 1 --threads 8 --timeout 120 --worker-class gthread"]
+CMD ["sh", "-c", ".venv/bin/flask db upgrade && exec .venv/bin/gunicorn 'app:create_app()' --bind 0.0.0.0:5002 --workers 1 --threads 8 --timeout 120 --worker-class gthread --access-logfile -"]
