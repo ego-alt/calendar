@@ -162,7 +162,7 @@ body.view-stats #statsView { display: block; }
 
 /* ---- phones ---- */
 @media (max-width: 640px) {
-    :root { --tmux-h: calc(48px + env(safe-area-inset-bottom)); }
+    :root { --tmux-h: calc(36px + env(safe-area-inset-bottom)); }
     #calendarView { padding: var(--space-3) 0; }
     .term-main { padding: var(--space-2); }
     .tmux { font-size: var(--text-xs); }
