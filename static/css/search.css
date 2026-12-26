@@ -24,7 +24,10 @@
     color: var(--color-accent);
 }
 .search-found { margin-bottom: var(--space-3); font-family: var(--font-mono); font-size: var(--text-xs); color: var(--color-text-muted); }
-.search-example { display: block; margin: var(--space-3) 0 0 calc(-1 * var(--space-1)); }
+.search-hint { margin-bottom: var(--space-1); }
+.search-example { display: block; width: 100%; height: 30px; padding: 0 0 0 1ch; border: 0; background: none; color: var(--color-text-primary); font-family: var(--font-mono); font-size: var(--text-xs); text-align: left; cursor: pointer; }
+.search-example::before { content: "/"; margin-right: 1ch; color: var(--color-accent); }
+.search-example:hover { color: var(--color-accent-hover); }
 #searchResults .diary-day-head:not(:first-child) { margin-top: var(--space-3); }
 #searchResults mark, .day.match::after { background: var(--color-accent-hover); color: var(--color-on-accent); }
 .day.match::after { padding: 0 3px; opacity: 1; }

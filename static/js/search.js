@@ -18,7 +18,7 @@ function markMatches() {
     const resultsEl = document.getElementById('searchResults');
     const EXAMPLES = ['last month', 'great days this year', 'last weekend'];
     const HINT = `<div class="search-hint">Words, people, places, dates or moods.</div>
-        ${EXAMPLES.map((q) => `<button type="button" class="link-btn search-example" data-example="${q}">${q}</button>`).join('')}`;
+        ${EXAMPLES.map((q) => `<button type="button" class="search-example" data-example="${q}">${q}</button>`).join('')}`;
     let debounce;
     let lastRequest = 0;
     let limit = 20;   // grows with "Show more"
