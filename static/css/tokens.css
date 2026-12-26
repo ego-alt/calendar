@@ -73,6 +73,7 @@
 
     /* Both side drawers (day panel left, Year / Diary right), padding included. */
     --drawer-w: 340px;
+    --gutter-w: 40px;   /* the times beside entries: just wide enough for "09:00" */
 
     /* The drawers in the logbook voice: the bar's near-black, and gruvbox's
        own colours as light syntax highlighting. */

@@ -68,7 +68,7 @@ body.view-calendar #calendarView { display: flex; }
     position: absolute;
     inset: 44px 0 0 0;   /* below the 44px drawer header */
     overflow-y: auto;
-    padding: var(--space-4) var(--space-5);   /* the day panel's padding */
+    padding: var(--space-4);   /* the day panel's sides */
 }
 .pane-body[hidden] { display: none; }
 

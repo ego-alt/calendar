@@ -68,10 +68,6 @@ h2 {
     flex-direction: column;
 }
 
-.event-list, .diary-events {
-    gap: var(--space-4);
-}
-
 .subevents-list {
     gap: var(--space-2);
 }
@@ -315,7 +311,7 @@ h2 {
     z-index: 1004;
     opacity: 0;
     overflow-y: auto;
-    padding: var(--space-5);
+    padding: var(--space-5) var(--space-4);
 }
 .sidebar.active {
     left: 0;
@@ -344,7 +340,7 @@ h2 {
     font-family: var(--font-mono);
     font-size: var(--text-sm);
 }
-.sidebar .drawer-head { margin: 0 calc(-1 * var(--space-5)) var(--space-4); }
+.sidebar .drawer-head { margin: 0 calc(-1 * var(--space-4)) var(--space-4); }
 .drawer-title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; }
 .drawer-title .day-title,
 .drawer-title .pane-year,
@@ -1264,7 +1260,7 @@ body.signed-out .login-overlay { background: var(--color-bg-base); }
 /* ---- entries as log lines: a monospace time gutter, the words beside it ---- */
 .event-card, .diary-event {
     display: grid;
-    grid-template-columns: 6ch minmax(0, 1fr);   /* just wide enough for "09:00" in the gutter's font */
+    grid-template-columns: var(--gutter-w) minmax(0, 1fr);
     column-gap: var(--space-2);
     align-items: start;
     background: none;
@@ -1282,8 +1278,6 @@ body.signed-out .login-overlay { background: var(--color-bg-base); }
     grid-row: 1 / span 6;
     display: flex;
     flex-direction: column;
-    align-items: flex-end;
-    padding-right: var(--space-2);
     border-right: 1px solid var(--color-border);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
@@ -1293,15 +1287,14 @@ body.signed-out .login-overlay { background: var(--color-bg-base); }
     min-height: 1.4em;
 }
 .log-gutter .gutter-end { color: var(--color-text-muted); font-size: var(--text-xs); }
-.log-gutter .gutter-span { color: var(--color-text-muted); font-size: var(--text-xs); text-align: right; }
+.log-gutter .gutter-span { color: var(--color-text-muted); font-size: var(--text-xs); }
 .event-card > .event-actions, .event-card > .more-btn { grid-column: 2; }
 .event-name, .diary-event-name { margin-bottom: 4px; }
-.event-list { gap: 0; }
 /* moments: indented sub-lines with their own small gutter */
 .subevents-container { border-top: 0; margin-top: var(--space-1); padding-top: 0; }
 .subevent-card {
     display: grid;
-    grid-template-columns: 6ch minmax(0, 1fr);
+    grid-template-columns: var(--gutter-w) minmax(0, 1fr);
     column-gap: var(--space-2);
     background: none;
     border: 0;
@@ -1474,3 +1467,12 @@ body.signed-out .login-overlay { background: var(--color-bg-base); }
 
 /* A note changed on another device while this one held a draft (day.js). */
 .note-conflict { margin: calc(-1 * var(--space-2)) 0 var(--space-3); }
+
+/* Phones: the day and the diary sit closer together. */
+@media (max-width: 640px) {
+    .day-flags { margin-bottom: 0; }
+    .day-note-wrap { padding: var(--space-2) 0; margin-bottom: var(--space-2); }
+    .event-card, .diary-event { padding: var(--space-2) 0; }
+    .diary-day { margin-bottom: var(--space-3); }
+    .diary-day-head { margin-bottom: var(--space-1); }
+}
