@@ -10,7 +10,7 @@
     padding: var(--space-4) 0 var(--space-2);
     background: var(--color-bg-pane);
 }
-.search-box .input { width: 100%; box-sizing: border-box; padding-left: 3ch; }
+.search-box .input { width: 100%; height: 28px; min-height: 0; box-sizing: border-box; padding: 0 var(--space-2) 0 3ch; font-size: var(--text-sm); }   /* its padding takes a tap too */
 .search-box .input::-webkit-search-cancel-button { display: none; }
 .search-prompt {
     position: absolute;
