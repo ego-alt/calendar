@@ -22,11 +22,10 @@ def test_every_moment_is_utc():
 def _drawn_for(client, zone):
     if zone:
         client.set_cookie("tz", zone)
-    page = client.get("/").get_data(as_text=True)
-    return page.split('window.SERVER_TODAY = "')[1][:10]
+    return client.get("/stats/data").json["range_end"]
 
 
-def test_the_page_is_drawn_for_the_viewers_day(authed_client):
+def test_stats_end_on_the_viewers_day(authed_client):
     # 25 hours apart: never the same date.
     for zone in ("Pacific/Kiritimati", "Pacific/Pago_Pago"):
         assert _drawn_for(authed_client, zone) == datetime.now(ZoneInfo(zone)).date().isoformat()

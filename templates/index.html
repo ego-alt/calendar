@@ -20,7 +20,7 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/search.css') }}">
 </head>
 {% set signed_out = not current_user.is_authenticated and not proxy_mode %}
-<body class="view-{{ active_view|default('calendar') }}{% if signed_out %} signed-out{% endif %}">
+<body class="view-calendar{% if signed_out %} signed-out{% endif %}">
     <div id="loginOverlay" class="login-overlay" style="display: {{ 'flex' if signed_out else 'none' }};">
         <div class="login-content">
             <h2>Sign in</h2>
@@ -37,53 +37,22 @@
         </div>
     </div>
     <main id="calendarView">
-        {% if first_run %}
-        <div class="first-run" id="firstRun">
+        <div class="first-run" id="firstRun" hidden>
             <p class="first-run-title">Nothing logged yet.</p>
             <p class="first-run-body">Tap a day to set its mood, add entries and attach receipts or tickets. Stats appear after a few days.</p>
             <button type="button" class="btn btn-primary" id="firstRunBtn">Log today</button>
         </div>
-        {% endif %}
         <!-- The centerpiece is the month. A context drawer (Year, Diary or Search)
              slides over the page from the right, closed until asked for
              (y / d / /), mirroring the day panel on the left. -->
         <section class="term" id="termWindow">
             <header class="term-bar">
-                <h1 id="calTitle">{{ date_label }}</h1>
+                <h1 id="calTitle"></h1>
             </header>
             <div class="term-body">
                 <div class="term-main">
                     <div class="calendar" id="calendarContainer">
                         <div class="month-grid" id="viewMonth">
-                            {% for day in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] %}
-                                <div class="weekday">{{ day }}</div>
-                            {% endfor %}
-
-                            {% for day in calendar_data.prev_days %}
-                                <div class="day prev-month" data-day="{{ day }}"></div>
-                            {% endfor %}
-
-                            {% for day in calendar_data.current_days %}
-                                <div class="day current-month {% if day < current_day%}past{% endif %}{% if day == current_day %} today{% endif %}" 
-                                     data-day="{{ day }}"
-                                     onclick="showSidebar({{ day }})"
-                                     {% if day in mood_colors %}style="background-color: {{ mood_colors[day] }}"{% endif %}>
-                                    {% set info = day_info.get(day) %}
-                                    {% if info and info.chars %}
-                                        <div class="fold fold-{{ 1 if info.chars < 280 else (2 if info.chars < 1200 else 3) }}" aria-hidden="true"></div>
-                                    {% elif day in days_with_events %}
-                                        <div class="fold fold-1" aria-hidden="true"></div>
-                                    {% endif %}
-                                    {% if info and info.attachments %}<div class="photo-notch" aria-hidden="true"></div>{% endif %}
-                                    {% if day in days_with_marker %}
-                                        <div class="marker-indicator"></div>
-                                    {% endif %}
-                                </div>
-                            {% endfor %}
-
-                            {% for day in calendar_data.next_days %}
-                                <div class="day next-month" data-day="{{ day }}"></div>
-                            {% endfor %}
                         </div>
                     </div>
                 </div>
@@ -225,14 +194,10 @@
     <script src="{{ url_for('static', filename='js/signed_out.js') }}"></script>
     <script>window.APP_ROOT = "{{ request.script_root }}";</script>
     <script>
-        window.INITIAL_VIEW = "{{ active_view|default('calendar') }}";
-        window.INITIAL_PANE = "{{ open_pane|default('') }}";
-        window.PROXY_MODE = {{ 'true' if proxy_mode else 'false' }};
         window.SIGNED_IN = {{ 'true' if current_user.is_authenticated else 'false' }};
-        window.SERVER_TODAY = "{{ '%04d-%02d-%02d' % (current_year, current_month, current_day) }}";
-        window.INITIAL_MONTH = {{ {"year": current_year, "month": current_month, "mood_colors": mood_colors, "day_info": day_info, "days_with_events": days_with_events} | tojson }};
         window.MOODS = {{ moods | map(attribute='__dict__') | list | tojson }};
     </script>
+    <script src="{{ url_for('static', filename='js/data.js') }}"></script>
     <script src="{{ url_for('static', filename='js/index.js') }}"></script>
     <script src="{{ url_for('static', filename='js/day.js') }}"></script>
     <script src="{{ url_for('static', filename='js/search.js') }}"></script>

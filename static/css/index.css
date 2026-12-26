@@ -301,20 +301,21 @@ h2 {
 .sidebar {
     position: fixed;
     top: 0;
-    left: calc(-1 * var(--drawer-w));
+    left: 0;
+    transform: translateX(-100%);
     box-sizing: border-box;
     width: min(var(--drawer-w), 80vw);
     height: calc(100dvh - var(--tmux-h));
     background-color: var(--color-bg-elevated);
     border-right: 1px solid var(--color-border);
-    transition: left var(--dur-drawer) var(--ease-drawer), opacity var(--dur-drawer) var(--ease-drawer);
+    transition: transform var(--dur-drawer) var(--ease-drawer), opacity var(--dur-drawer) var(--ease-drawer);
     z-index: 1004;
     opacity: 0;
     overflow-y: auto;
     padding: var(--space-5) var(--space-4);
 }
 .sidebar.active {
-    left: 0;
+    transform: none;
     opacity: 1;
 }
 @media (min-width: 641px) {
@@ -409,16 +410,6 @@ h2 {
     margin-top: var(--space-2);
     font-style: italic;
     white-space: pre-line;
-}
-.event-indicator {
-    position: absolute;
-    bottom: var(--space-1);
-    right: var(--space-1);
-    width: 6px;
-    height: 6px;
-    background-color: var(--color-text-primary);
-    border-radius: var(--radius-pill);
-    opacity: 0.8;
 }
 .marker-indicator {
     position: absolute;
@@ -541,27 +532,22 @@ h2 {
      * nearly full height (index.js), then the entries scroll. Tapping or swiping
      * the handle slides it back down. */
     .sidebar {
-        left: 0;
-        bottom: -100vh;
+        bottom: var(--tmux-h);   /* above the bar, so its bottom buttons aren't under it */
         top: auto;
+        transform: translateY(calc(100% + var(--tmux-h)));
         /* Edge to edge, as it always was on a phone (90% plus its padding came
            to the full width there); up to 640px a fixed share would leave a gap. */
         box-sizing: border-box;
         width: 100vw;
         height: 78dvh;
         border-radius: var(--radius-lg) var(--radius-lg) 0 0;
-        transition: bottom var(--dur-slow) ease;
+        transition: transform var(--dur-slow) ease;
         overflow-y: auto;
     }
     /* The sheet's top padding (room for the handle) would leave the sticky
      * header 20px short of the edge, with entries showing through above it:
      * stick it to the sheet's edge instead. */
     .sidebar .drawer-head { top: calc(-1 * var(--space-5)); }
-    /* Dock above the bottom bar (z 1005) so the sheet's bottom buttons aren't
-     * buried under it. */
-    .sidebar.active {
-        bottom: var(--tmux-h);
-    }
     /* Visible bar is 40x4, but padding (drawn transparent via background-clip)
      * gives it a comfortable tap target for dismissing. */
     .sidebar-handle {
@@ -1254,6 +1240,7 @@ body.signed-out .login-overlay { background: var(--color-bg-base); }
 .first-run-title { font-weight: 600; margin: 0 0 var(--space-2); }
 .first-run-body { color: var(--color-text-muted); font-size: var(--text-sm); margin: 0 0 var(--space-3); }
 .first-run { box-sizing: border-box; }
+.first-run[hidden] { display: none; }
 .first-run { margin-top: var(--space-3); }
 .day-flags { margin: calc(-1 * var(--space-1)) 0 var(--space-3); }
 
@@ -1310,7 +1297,6 @@ body.signed-out .login-overlay { background: var(--color-bg-base); }
 
 /* ---- facts in monospace, words in Inter (the logbook voice) ---- */
 .day::after, .year-day::after,
-.shelf-count,
 .attachment-caption, .upload-progress {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;

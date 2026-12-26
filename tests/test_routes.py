@@ -6,6 +6,10 @@ from werkzeug.security import generate_password_hash
 from models import Attachment, User, db
 
 
+def day_files(client):
+    return {"attachments": client.get("/month?year=2026&month=5").json["attachments"].get("11", [])}
+
+
 def test_index_anonymous(client):
     assert client.get("/").status_code == 200
 
@@ -16,21 +20,22 @@ def test_index_anonymous_shows_sign_in(client):
 
 
 def test_calendar_data_requires_sign_in(client):
-    for url in ("/get_month?year=2026&month=5", "/get_year?year=2026"):
+    for url in ("/month?year=2026&month=5", "/get_year?year=2026"):
         response = client.get(url)
         assert response.status_code == 401 and response.json["message"] == "Please sign in again."
 
 
 def test_get_month_signed_in(authed_client):
-    body = authed_client.get("/get_month?year=2026&month=5").get_json()
-    assert body["month_label"] == "May 2026"
+    body = authed_client.get("/month?year=2026&month=5").json
+    assert body["events"] == [] and body["moods"] == {}
     assert len(authed_client.get("/get_year?year=2026").get_json()["months"]) == 12
 
 
 def test_first_run_card_until_something_is_logged(authed_client):
-    assert 'id="firstRun"' in authed_client.get("/").get_data(as_text=True)
+    assert authed_client.get("/month?year=2026&month=5").json["first_run"] is True
     authed_client.post("/mood/update", json={"year": 2026, "month": 5, "day": 1, "mood": "good"})
-    assert 'id="firstRun"' not in authed_client.get("/").get_data(as_text=True)
+    for month in (5, 6):
+        assert authed_client.get(f"/month?year=2026&month={month}").json["first_run"] is False
 
 
 def test_events_requires_auth(client):
@@ -123,16 +128,14 @@ def test_mood_update_and_marker(authed_client):
     })
     assert update.status_code == 200
 
-    month = authed_client.get("/get_month?year=2026&month=5").get_json()
-    from moods import MOOD_BY_KEY
-    assert month["mood_colors"]["11"] == MOOD_BY_KEY["great"].color
+    assert authed_client.get("/month?year=2026&month=5").json["moods"] == {"11": "great"}
 
     toggle = authed_client.post("/mood/marker/toggle", json={
         "year": 2026, "month": 5, "day": 11,
     })
     assert toggle.status_code == 200
     assert toggle.get_json()["has_marker"] is True
-    assert 11 in authed_client.get("/get_month?year=2026&month=5").get_json()["days_with_marker"]
+    assert authed_client.get("/month?year=2026&month=5").json["marked"] == [11]
 
 
 def _png(size=(40, 30)):
@@ -166,7 +169,7 @@ def test_attachment_upload_and_list(authed_client):
     assert payload["mime_type"] == "image/png"
     assert payload["size_bytes"] == len(_png())
 
-    listed = authed_client.get("/attachments?year=2026&month=5&day=11").get_json()
+    listed = day_files(authed_client)
     assert len(listed["attachments"]) == 1
     assert listed["attachments"][0]["filename"] == "receipt.png"
 
@@ -193,12 +196,12 @@ def test_attachment_delete_is_undoable_then_purged(authed_client, app):
 
     deleted = authed_client.delete(f"/attachments/{attachment_id}")
     assert deleted.status_code == 200
-    after = authed_client.get("/attachments?year=2026&month=5&day=11").get_json()
+    after = day_files(authed_client)
     assert after["attachments"] == []
     assert file_path.exists()                      # kept so Undo can restore it
 
     assert authed_client.post(f"/attachments/{attachment_id}/restore").status_code == 200
-    back = authed_client.get("/attachments?year=2026&month=5&day=11").get_json()
+    back = day_files(authed_client)
     assert [a["id"] for a in back["attachments"]] == [attachment_id]
 
     authed_client.delete(f"/attachments/{attachment_id}")
@@ -255,7 +258,7 @@ def test_clearing_mood_keeps_daily_log_when_attachment_present(authed_client, ap
         "year": 2026, "month": 5, "day": 11, "color": None,
     })
     assert cleared.status_code == 200
-    listed = authed_client.get("/attachments?year=2026&month=5&day=11").get_json()
+    listed = day_files(authed_client)
     assert len(listed["attachments"]) == 1
 
 
@@ -317,8 +320,7 @@ def test_delete_entry_is_undoable_and_hidden_everywhere(authed_client, app):
         "name": "Hike", "start_date": "2026-10-04", "end_date": "2026-10-04"})
     assert authed_client.delete(f"/events/{event['id']}").status_code == 200
     assert authed_client.get("/events/?year=2026&month=10&day=3").json["events"] == []
-    assert authed_client.get("/get_month?year=2026&month=10").json["days_with_events"] == []
-    assert authed_client.get("/events/month?year=2026&month=10").json["events"] == []
+    assert authed_client.get("/month?year=2026&month=10").json["events"] == []
 
     assert authed_client.post(f"/events/{event['id']}/restore").status_code == 200
     back = authed_client.get("/events/?year=2026&month=10&day=4").json["events"]
@@ -368,7 +370,7 @@ def test_streak_counts_from_yesterday_until_today_is_logged(authed_client):
 def test_month_attachments_by_day(authed_client):
     _upload(authed_client, 2026, 5, 11)
     _upload(authed_client, 2026, 5, 20)
-    got = authed_client.get("/attachments/month?year=2026&month=5").json["attachments"]
+    got = authed_client.get("/month?year=2026&month=5").json["attachments"]
     assert sorted(got) == ["11", "20"] and got["11"][0]["filename"]
 
 
@@ -414,7 +416,7 @@ def test_caption_and_link_to_entry(authed_client):
                             json={"caption": " Ticket ", "event_id": event_id})
     updated = r.json["attachment"]
     assert updated["caption"] == "Ticket" and updated["event_id"] == event_id
-    listed = authed_client.get("/attachments?year=2026&month=5&day=11").json["attachments"][0]
+    listed = day_files(authed_client)["attachments"][0]
     assert listed["caption"] == "Ticket" and listed["event_id"] == event_id
     r = authed_client.patch(f"/attachments/{att_id}", json={"event_id": None})
     assert r.json["attachment"]["event_id"] is None
@@ -479,19 +481,10 @@ def test_the_exported_diary_keeps_entry_times(authed_client):
     assert "### Moving day" in diary   # all day: no clock
 
 
-def test_month_day_info(authed_client):
-    authed_client.post("/events/", json={"name": "Trip", "start_date": "2026-05-03",
-                                         "end_date": "2026-05-04", "notes": "x" * 300})
-    _upload(authed_client, 2026, 5, 4)
-    info = authed_client.get("/get_month?year=2026&month=5").json["day_info"]
-    assert info["3"]["entries"] == 1 and info["3"]["chars"] == 304
-    assert info["4"]["attachments"] == 1 and "5" not in info
-
-
-def test_static_urls_are_versioned(authed_client):
-    html = authed_client.get("/").get_data(as_text=True)
-    assert "static/js/day.js?v=" in html and "static/css/index.css?v=" in html
-
+def test_month_holds_entries_that_reach_into_it(authed_client):
+    authed_client.post("/events/", json={"name": "Trip", "start_date": "2026-04-29", "end_date": "2026-05-04"})
+    authed_client.post("/events/", json={"name": "Later", "start_date": "2026-06-01"})
+    assert [e["name"] for e in authed_client.get("/month?year=2026&month=5").json["events"]] == ["Trip"]
 
 
 def test_receipts_go_to_the_entry_their_time_falls_in(authed_client):
@@ -523,7 +516,7 @@ def test_receipts_go_to_the_entry_their_time_falls_in(authed_client):
     assert loose["event_id"] is None
     authed_client.post("/events/", json={"name": "Breakfast", "start_date": "2026-05-11", "start_time": "09:00",
                                          "end_date": "2026-05-11", "end_time": "09:45"})
-    listed = {a["id"]: a for a in authed_client.get("/attachments?year=2026&month=5&day=11").json["attachments"]}
+    listed = {a["id"]: a for a in day_files(authed_client)["attachments"]}
     assert listed[loose["id"]]["event_id"] not in (None, events["Lunch"], events["Dinner"])
     assert listed[untimed["id"]]["event_id"] is None                         # no time: stays on the day
 

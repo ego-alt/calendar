@@ -48,22 +48,23 @@ body.view-calendar #calendarView { display: flex; }
 .term-pane {
     position: fixed;
     top: 0;
-    right: calc(-1 * var(--drawer-w));
+    right: 0;
+    transform: translateX(100%);
     box-sizing: border-box;
     width: min(var(--drawer-w), 80vw);
     height: calc(100dvh - var(--tmux-h));
     background-color: var(--color-bg-pane);   /* same as the day panel (index.css) */
     border-left: 1px solid var(--color-border);
-    transition: right var(--dur-drawer) var(--ease-drawer), opacity var(--dur-drawer) var(--ease-drawer), visibility var(--dur-drawer);
+    transition: transform var(--dur-drawer) var(--ease-drawer), opacity var(--dur-drawer) var(--ease-drawer), visibility var(--dur-drawer);
     z-index: 1004;
     opacity: 0;
     visibility: hidden;   /* off-screen: keep it out of the tab order too */
 }
 .term.pane-open .term-pane {
-    right: 0;
+    transform: none;
     opacity: 1;
     visibility: visible;
-    transition: right var(--dur-drawer) var(--ease-drawer), opacity var(--dur-drawer) var(--ease-drawer);   /* visible at once, so the search box can take focus */
+    transition: transform var(--dur-drawer) var(--ease-drawer), opacity var(--dur-drawer) var(--ease-drawer);   /* visible at once, so the search box can take focus */
 }
 .pane-body {
     position: absolute;
@@ -173,7 +174,7 @@ body.view-stats #statsView { display: block; }
     .tmux-toggle { flex: 0 0 auto; padding: 0 var(--space-2); }
     .tmux-toggle.active::after { content: "]"; }
     /* The drawer fills the screen above the bar. */
-    .term-pane { right: -100vw; width: 100vw; border-left: 0; }
+    .term-pane { width: 100vw; border-left: 0; }
     #paneClose { display: none; }   /* the bar's toggles close it */
     .term-pane .year-content { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4) var(--space-3); }
     .term-pane .year-dot, .term-pane .year-marker { width: 3px; height: 3px; bottom: 1px; }

@@ -71,10 +71,8 @@ def test_clearing_the_mood_keeps_a_day_with_a_note(authed_client):
 
 def test_note_shows_in_the_month(authed_client):
     _note(authed_client, "x" * 300)
-    month = authed_client.get("/events/month?year=2026&month=5").get_json()
+    month = authed_client.get("/month?year=2026&month=5").json
     assert month["notes"] == {"25": "x" * 300}
-    details = authed_client.get("/get_month?year=2026&month=5").get_json()["day_info"]["25"]
-    assert details["note"] is True and details["chars"] == 300
 
 
 def test_search_finds_a_note_by_its_words(authed_client):

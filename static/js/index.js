@@ -4,18 +4,9 @@ const CURRENT_YEAR = TODAY.getFullYear();
 const CURRENT_MONTH = TODAY.getMonth() + 1; // getMonth() returns 0-11
 const CURRENT_DAY = TODAY.getDate();
 
-// The server works out "today" in this device's zone from the tz cookie
-// (utils.viewer_today). Without it (a first visit, or a new zone) it drew the
-// first month for another day, so the page is drawn again, once, with it set.
-(() => {
-    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-    if (!zone) return;
-    document.cookie = `tz=${zone}; path=/; max-age=31536000; SameSite=Lax`;   // zone names are cookie-safe as they are
-    const here = `${CURRENT_YEAR}-${String(CURRENT_MONTH).padStart(2, '0')}-${String(CURRENT_DAY).padStart(2, '0')}`;
-    let once = false;
-    try { once = sessionStorage.getItem('tz-redrawn') === here; sessionStorage.setItem('tz-redrawn', here); } catch (_) { once = true; }
-    if (window.SERVER_TODAY && window.SERVER_TODAY !== here && !once && document.cookie.includes('tz=')) location.reload();
-})();
+// Stats end on today where you are, which the server learns from this cookie
+// (utils.viewer_today).
+document.cookie = `tz=${Intl.DateTimeFormat().resolvedOptions().timeZone}; path=/; max-age=31536000; SameSite=Lax`;
 
 // View state (changes as user navigates)
 let viewState = {
@@ -24,6 +15,12 @@ let viewState = {
 };
 
 let viewToken = 0;   // latest month load; older responses are ignored
+let monthData = null;    // the month on screen, as /month sent it, with its year and month
+let monthError = null;   // why the month in view couldn't be loaded
+const monthReady = () => monthData?.year === viewState.year && monthData.month === viewState.month;
+
+const LOADING = '<div class="loading-indicator">Loading…</div>';
+const failed = (error, act) => `<div class="error-message">${escapeHtml(error.message)}<br>${RETRY(act)}</div>`;
 let currentOpenDay = null;
 
 /** Shared by color picker UI (eye icon, options, document dismiss). */
@@ -58,52 +55,51 @@ function parseLocalDateTime(str) {
     return new Date(y, m - 1, d, hh, mm);
 }
 
+/** The month's days an entry covers. */
+function daysCovered(event, year, month) {
+    const first = isoFromDate(new Date(year, month - 1, 1)), last = isoFromDate(new Date(year, month, 0));
+    const start = event.start_time.slice(0, 10), end = (event.end_time || event.start_time).slice(0, 10);
+    const from = start < first ? 1 : Number(start.slice(8)), to = end > last ? Number(last.slice(8)) : Number(end.slice(8));
+    return Array.from({ length: Math.max(0, to - from + 1) }, (_, i) => from + i);
+}
+
 /** The mosaic's depth: a folded corner that grows with how much was written
  *  that day, and a small notch when the day holds a photo or ticket. */
-function foldMarkup(data, day) {
-    const info = (data.day_info || {})[day];
-    let html = '';
-    if (info && info.chars) {
-        const level = info.chars < 280 ? 1 : info.chars < 1200 ? 2 : 3;
-        html += `<div class="fold fold-${level}" aria-hidden="true"></div>`;
-    } else if ((data.days_with_events || []).includes(day)) {
-        html += '<div class="fold fold-1" aria-hidden="true"></div>';
-    }
-    if (info && info.attachments) html += '<div class="photo-notch" aria-hidden="true"></div>';
-    return html;
+function dayMarks(day) {
+    const iso = isoFromDate(new Date(monthData.year, monthData.month - 1, day));
+    const events = monthData.byDay[day] || [];
+    const moments = monthData.events.flatMap((e) => e.subevents).filter((s) => s.start_time.startsWith(iso));
+    const chars = (monthData.notes[day] || '').length
+        + [...events, ...moments].reduce((n, e) => n + e.name.length + (e.notes || '').length, 0);
+    return (chars ? `<div class="fold fold-${chars < 280 ? 1 : chars < 1200 ? 2 : 3}" aria-hidden="true"></div>` : '')
+        + (monthData.attachments[day] ? '<div class="photo-notch" aria-hidden="true"></div>' : '')
+        + (monthData.marked.includes(day) ? '<div class="marker-indicator"></div>' : '');
 }
 
 // ---------- status line (desktop month view) ----------
 // A vim-style line under the grid: the month in numbers, or the hovered day.
 
-function moodNameForColor(color) {
-    return (window.MOODS || []).find((m) => m.color === color)?.name || '';
-}
-const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const plural = (n, word, words = `${word}s`) => `${n} ${n === 1 ? word : words}`;
 
 function renderStatusLine(day = null) {
-    const el = document.getElementById('statusLine');
-    const data = window.monthData;
-    if (!el || !data) return;
-    const info = data.day_info || {};
-    if (day) {
-        const date = new Date(data.year, data.month - 1, day);
-        const d = info[day] || {};
-        const mood = moodNameForColor((data.mood_colors || {})[day]);
-        const bits = [formatDate(date), mood || 'no mood',
-            d.entries ? `${d.entries} ${d.entries === 1 ? 'entry' : 'entries'}` : 'no entries'];
-        if (d.note) bits.push('a note');
-        if (d.attachments) bits.push(plural(d.attachments, 'attachment'));
-        el.textContent = bits.join('  ·  ');
-        return;
-    }
-    const days = Object.keys(data.mood_colors || {}).length;
-    const entries = Object.values(info).reduce((n, d) => n + (d.entries || 0), 0);
-    const files = Object.values(info).reduce((n, d) => n + (d.attachments || 0), 0);
-    const monthName = `${MONTH_ABBR[data.month - 1]} ${data.year}`;
-    const bits = [monthName, `${days} ${days === 1 ? 'day' : 'days'} logged`, `${entries} ${entries === 1 ? 'entry' : 'entries'}`];
-    if (files) bits.push(plural(files, 'attachment'));
-    el.textContent = bits.join('  ·  ');
+    if (!monthData) return;
+    const { year, month, moods, byDay, notes, attachments } = monthData;
+    const entries = (d) => (byDay[d] || []).length;
+    const files = (d) => (attachments[d] || []).length;
+    const sum = (count, of) => Object.keys(of).reduce((n, d) => n + count(d), 0);
+    const bits = day ? [
+        formatDate(new Date(year, month - 1, day)),
+        moodByKey(moods[day])?.name || 'no mood',
+        entries(day) ? plural(entries(day), 'entry', 'entries') : 'no entries',
+        notes[day] && 'a note',
+        files(day) && plural(files(day), 'attachment'),
+    ] : [
+        `${MONTH_ABBR[month - 1]} ${year}`,
+        `${plural(Object.keys(moods).length, 'day')} logged`,
+        plural(sum(entries, byDay), 'entry', 'entries'),
+        sum(files, attachments) && plural(sum(files, attachments), 'attachment'),
+    ];
+    document.getElementById('statusLine').textContent = bits.filter(Boolean).join('  ·  ');
 }
 document.addEventListener('mouseover', (e) => {
     const cell = e.target.closest && e.target.closest('#viewMonth .day.current-month');
@@ -140,13 +136,13 @@ function escapeHtml(value) {
 
 document.addEventListener('DOMContentLoaded', () => {
     setupGlobalEventListeners();
-    setupMonthGridListeners();
+    setupMonthGrid();
     setupSwipeNavigation();
     document.addEventListener('keydown', handleKeyPress);
     setupTmux();
-    window.monthData = window.INITIAL_MONTH;
-    renderStatusLine();
-    document.getElementById('firstRunBtn')?.addEventListener('click', async () => {
+    layOutMonth();
+    if (window.SIGNED_IN) updateCalendarView({ first: true });
+    document.getElementById('firstRunBtn').addEventListener('click', async () => {
         await goToToday();
         showSidebar(CURRENT_DAY);
     });
@@ -191,10 +187,11 @@ function openPane(tab) {
     document.getElementById('diaryView').hidden = tab !== 'diary';
     document.getElementById('searchView').hidden = tab !== 'search';
     if (tab === 'year') {
-        loadYearView(viewState.year);
+        loadYearView();
         document.getElementById('yearView').scrollTop = 0;   // January first
     } else if (tab === 'diary') {
-        loadMonthEvents();
+        renderPaneTitle();
+        drawDiary();
     } else {
         renderPaneTitle();
         document.getElementById('searchInput').focus();
@@ -240,7 +237,6 @@ function updateTmux() {
         b.setAttribute('aria-pressed', String(on));
     });
 }
-window.updateTmux = updateTmux;
 
 /** Jump every view back to today. */
 async function goToToday() {
@@ -353,55 +349,39 @@ function dismissSidebar() {
     sidebar.style.height = '';
 }
 
-/** Day cells are replaced when the month changes — reattach only these listeners. */
-function setupMonthGridListeners() {
+/** The month's days: a tap opens one, Enter or Space too, a double tap marks
+ *  it, and the eye (desktop) picks its mood. */
+function setupMonthGrid() {
+    const grid = document.getElementById('viewMonth');
+    const dayAt = (e) => e.target.closest('.day.current-month');
+    grid.addEventListener('click', (e) => {
+        const day = dayAt(e);
+        if (!day) return;
+        if (e.target.closest('.eye-icon')) toggleMoodPicker(day);
+        else showSidebar(Number(day.dataset.day));
+    });
+    grid.addEventListener('keydown', (e) => {
+        if (e.target !== dayAt(e) || (e.key !== 'Enter' && e.key !== ' ')) return;
+        e.preventDefault();
+        e.stopPropagation();
+        showSidebar(Number(e.target.dataset.day));
+    });
+    grid.addEventListener('dblclick', (e) => {
+        const day = dayAt(e);
+        if (day) toggleDayMarker(viewState.year, viewState.month, Number(day.dataset.day));   // day.js
+    });
+}
+
+/** A quick picker next to the day. Clearing is a visible option in it, not a
+ *  second click on the icon. */
+function toggleMoodPicker(day) {
     const colorPicker = document.getElementById('colorPicker');
-
-    document.querySelectorAll('.day.current-month').forEach(day => {
-        const eyeIcon = document.createElement('i');
-        eyeIcon.className = 'fas fa-eye eye-icon';
-        day.appendChild(eyeIcon);
-
-        eyeIcon.setAttribute('role', 'button');
-        eyeIcon.setAttribute('aria-label', 'Set mood');
-        eyeIcon.title = 'Set mood';
-        eyeIcon.addEventListener('click', (e) => {
-            e.stopPropagation();
-            // A quick picker next to the day (desktop). Clearing is a visible
-            // option in the picker, not a second click on the icon.
-            if (moodPickerMenuOpen && moodPickerSelectedDay === day) {
-                colorPicker.style.display = 'none';
-                moodPickerMenuOpen = false;
-                moodPickerSelectedDay = null;
-                return;
-            }
-            moodPickerSelectedDay = day;
-            moodPickerMenuOpen = true;
-            colorPicker.style.display = 'flex';
-            const rect = day.getBoundingClientRect();
-            colorPicker.style.left = `${rect.left - 44}px`;
-            colorPicker.style.top = `${rect.top}px`;
-        });
-    });
-
-    document.querySelectorAll('.day.current-month').forEach(day => {
-        // Reached by Tab like any button (the first month is drawn by the
-        // server, later ones above): Enter or Space opens the day.
-        day.tabIndex = 0;
-        day.setAttribute('role', 'button');
-        day.setAttribute('aria-label', new Date(viewState.year, viewState.month - 1, Number(day.dataset.day))
-            .toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }));
-        day.addEventListener('keydown', (e) => {
-            if (e.target !== day || (e.key !== 'Enter' && e.key !== ' ')) return;
-            e.preventDefault();
-            e.stopPropagation();
-            showSidebar(Number(day.dataset.day));
-        });
-        day.addEventListener('dblclick', (e) => {
-            e.stopPropagation();
-            toggleDayMarker(viewState.year, viewState.month, Number(day.dataset.day));   // day.js
-        });
-    });
+    moodPickerMenuOpen = !(moodPickerMenuOpen && moodPickerSelectedDay === day);
+    moodPickerSelectedDay = moodPickerMenuOpen ? day : null;
+    colorPicker.style.display = moodPickerMenuOpen ? 'flex' : 'none';
+    const rect = day.getBoundingClientRect();
+    colorPicker.style.left = `${rect.left - 44}px`;
+    colorPicker.style.top = `${rect.top}px`;
 }
 
 function handleKeyPress(event) {
@@ -541,65 +521,87 @@ async function updateYear(direction) {
     await updateCalendarView();
 }
 
-async function updateCalendarView() {
-    // Every navigation starts a load; only the newest one is drawn, so quick
-    // key presses or swipes are never dropped. The grid dims if it's slow.
+/** Goes to the month in viewState: drawn at once if it was seen before, then
+ *  again if the server has something newer. Resolves once it's on screen. Only
+ *  the newest call draws, so quick key presses or swipes are never dropped.
+ *  `fresh`: after a save. `first`: opening the app. */
+function updateCalendarView({ fresh = false, first = false } = {}) {
     const token = ++viewToken;
     const { year, month } = viewState;
     const container = document.getElementById('calendarContainer');
-    const dim = setTimeout(() => container.classList.add('loading'), 150);
+    const dim = setTimeout(() => container.classList.add('loading'), 150);   // only if it's slow
+    monthError = null;
+    return new Promise((shown) => {
+        const settle = () => {
+            clearTimeout(dim);
+            if (token === viewToken) container.classList.remove('loading');
+            shown();
+        };
+        read(monthPath(year, month), (data) => {
+            if (token === viewToken) drawMonth({ ...data, year, month });
+            settle();
+        }, { fresh }).then(() => {
+            for (const step of [-1, 1]) {
+                const near = new Date(year, month - 1 + step, 1);
+                warm(monthPath(near.getFullYear(), near.getMonth() + 1));
+            }
+            warm(`/get_year?year=${year}`);
+            warm('/stats/data');
+        }).catch((error) => {
+            if (first && error.status === 401) { location.reload(); return; }   // to the sign-in page
+            if (token === viewToken) {
+                monthError = error;
+                if (!monthReady()) { syncPane(); syncDay(); }
+                toast(`Couldn't load ${MONTH_ABBR[month - 1]} ${year}.`, {
+                    error: true, action: 'Retry', onAction: () => updateCalendarView(),
+                });
+            }
+        }).finally(settle);
+    });
+}
+const monthPath = (year, month) => `/month?year=${year}&month=${month}`;
 
-    try {
-        const response = await fetch(appUrl(`/get_month?year=${year}&month=${month}`));
-        if (!response.ok) throw new Error(`month ${response.status}`);
-        const data = await response.json();
-        if (token !== viewToken) return;
-        
-        // Update main header
-        document.getElementById('calTitle').textContent = data.month_label;
-        const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-        
-        // Generate the new month HTML
-        const monthInner = `
-            ${weekdays.map(day => `
-                <div class="weekday">${day}</div>
-            `).join('')}
-            ${data.calendar_data.prev_days.map(day => `
-                <div class="day prev-month" data-day="${day}"></div>
-            `).join('')}
-            ${data.calendar_data.current_days.map(day => `
-                <div class="day current-month ${viewState.year === CURRENT_YEAR && viewState.month === CURRENT_MONTH && day === CURRENT_DAY ? 'today ' : ''}${(viewState.year < CURRENT_YEAR ||
-                        (viewState.year === CURRENT_YEAR && viewState.month < CURRENT_MONTH) ||
-                        (viewState.year === CURRENT_YEAR && viewState.month === CURRENT_MONTH && day < CURRENT_DAY))
-                        ? 'past' : ''}"
-                     data-day="${day}"
-                     onclick="showSidebar(${day})"
-                     ${data.mood_colors[day] ? `style="background-color: ${data.mood_colors[day]}"` : ''}>
-                    ${foldMarkup(data, day)}
-                    ${data.days_with_marker.includes(day) ? '<div class="marker-indicator"></div>' : ''}
-                </div>
-            `).join('')}
-            ${data.calendar_data.next_days.map(day => `
-                <div class="day next-month" data-day="${day}"></div>
-            `).join('')}
-        `;
+/** The month in view as an empty grid: six weeks from Monday. */
+function layOutMonth() {
+    const { year, month } = viewState;
+    document.getElementById('calTitle').textContent = new Date(year, month - 1, 1)
+        .toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
+    const today = isoFromDate(TODAY);
+    const before = (new Date(year, month - 1, 1).getDay() + 6) % 7;
+    const cells = Array.from({ length: 42 }, (_, i) => {
+        const date = new Date(year, month - 1, i - before + 1);
+        const day = date.getDate();
+        if (date.getMonth() !== month - 1) return `<div class="day ${i < before ? 'prev' : 'next'}-month" data-day="${day}"></div>`;
+        const iso = isoFromDate(date);
+        return `<div class="day current-month${iso === today ? ' today' : iso < today ? ' past' : ''}" data-day="${day}" tabindex="0" role="button"
+                     aria-label="${date.toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}">
+                    <div class="day-marks"></div>
+                    <i class="fas fa-eye eye-icon" role="button" aria-label="Set mood" title="Set mood"></i>
+                </div>`;
+    });
+    document.getElementById('viewMonth').innerHTML = [1, 2, 3, 4, 5, 6, 0]
+        .map((d) => `<div class="weekday">${WEEKDAY_ABBR[d]}</div>`).join('') + cells.join('');
+}
 
-        document.getElementById('viewMonth').innerHTML = monthInner;
-        window.monthData = { year, month, ...data };
-        renderStatusLine();
-        setupMonthGridListeners();
-        syncPane();
-
-    } catch (error) {
-        if (token !== viewToken) return;
-        console.error('Error updating calendar:', error);
-        toast(`Couldn't load ${new Date(year, month - 1, 1).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })}.`, {
-            error: true, action: 'Retry', onAction: () => updateCalendarView(),
-        });
-    } finally {
-        clearTimeout(dim);
-        if (token === viewToken) container.classList.remove('loading');
+/** Fills the grid, and brings the open drawers along. */
+function drawMonth(data) {
+    if (monthData?.year !== data.year || monthData.month !== data.month) layOutMonth();
+    monthData = data;
+    if (!data.byDay) {
+        data.byDay = {};
+        for (const event of data.events) {
+            for (const day of daysCovered(event, data.year, data.month)) (data.byDay[day] ||= []).push(event);
+        }
     }
+    document.querySelectorAll('#viewMonth .day.current-month').forEach((cell) => {
+        const day = Number(cell.dataset.day);
+        cell.style.backgroundColor = moodByKey(data.moods[day])?.color || '';
+        setHtml(cell.firstElementChild, dayMarks(day));
+    });
+    document.getElementById('firstRun').hidden = !data.first_run;
+    renderStatusLine();
+    syncPane();
+    syncDay();   // day.js
 }
 
 function showLoginError(message) {
@@ -646,63 +648,29 @@ function dayHead(attrs, date, mood, marked = false) {
 /** The Diary: one month to read back, day by day, with each day's mood,
  *  marker, entries (with their moments) and attachments. Days that only have
  *  a mood are listed too. */
-async function loadMonthEvents() {
+function drawDiary() {
     const content = document.getElementById('diaryContent');
-    const { year, month } = viewState;
-    const monthLong = new Date(year, month - 1, 1).toLocaleDateString('en-GB', { month: 'long' });
-    renderPaneTitle();
-    content.innerHTML = '<div class="loading-indicator">Loading…</div>';
-    let events, monthData, attachments;
-    try {
-        [events, monthData, attachments] = await Promise.all([
-            api(`/events/month?year=${year}&month=${month}`),
-            api(`/get_month?year=${year}&month=${month}`),
-            api(`/attachments/month?year=${year}&month=${month}`),
-        ]);
-    } catch (error) {
-        if (viewState.year !== year || viewState.month !== month) return;
-        content.innerHTML = `<div class="error-message">Couldn't load ${escapeHtml(monthLong)}. ${escapeHtml(error.message)}<br>
-            ${RETRY('diary-retry')}</div>`;
+    if (!monthReady()) {
+        setHtml(content, monthError ? failed(monthError, 'diary-retry') : LOADING);
         return;
     }
-    if (viewState.year !== year || viewState.month !== month) return;   // moved on meanwhile
-
-    const entriesByDay = {};
-    events.events.forEach((event) => {
-        const start = parseLocalDateTime(event.start_time);
-        const end = parseLocalDateTime(event.end_time || event.start_time);
-        for (let d = new Date(start.getFullYear(), start.getMonth(), start.getDate()); d <= end; d.setDate(d.getDate() + 1)) {
-            if (d.getFullYear() === year && d.getMonth() + 1 === month) {
-                (entriesByDay[d.getDate()] ||= []).push(event);
-            }
-        }
-    });
-    const moodColors = monthData.mood_colors || {};
-    const markers = new Set(monthData.days_with_marker || []);
-    const files = attachments.attachments || {};
-    const notes = events.notes || {};
-    diaryFiles = files;
-    const days = [...new Set([
-        ...Object.keys(entriesByDay), ...Object.keys(moodColors), ...Object.keys(files), ...markers,
-        ...Object.keys(notes),
-    ].map(Number))].sort((a, b) => a - b);
-
+    const { year, month, byDay, moods, marked, notes, attachments: files } = monthData;
+    const days = [...new Set([byDay, moods, files, notes].flatMap(Object.keys).map(Number).concat(marked))].sort((a, b) => a - b);
     if (!days.length) {
-        content.innerHTML = `<div class="no-events">No entries in ${escapeHtml(monthLong)}.</div>`;
+        const monthLong = new Date(year, month - 1, 1).toLocaleDateString('en-GB', { month: 'long' });
+        setHtml(content, `<div class="no-events">No entries in ${monthLong}.</div>`);
         return;
     }
-    const moodName = (color) => (window.MOODS || []).find((m) => m.color === color)?.name || '';
     const detail = (kind, text, extra = '') =>
         text ? detailLine(kind, escapeHtml(text), `diary-event-detail ${extra}`) : '';
 
     // A multi-day entry is written out in full the first time it appears; on
     // its later days it's one line (with that day's moments, if any).
     const shownInFull = new Set();
-    content.innerHTML = days.map((day) => {
+    setHtml(content, days.map((day) => {
         const date = new Date(year, month - 1, day);
         const iso = isoFromDate(date);
-        const color = moodColors[day];
-        const entries = (entriesByDay[day] || []).map((event) => {
+        const entries = (byDay[day] || []).map((event) => {
             const moments = (event.subevents || []).filter((s) => s.start_time.startsWith(iso)).map((s) => isTripDayNote(event, s) ? `
                 <div class="diary-subevent trip-day-note">
                     ${detail('where', s.where)}
@@ -740,22 +708,21 @@ async function loadMonthEvents() {
         }).join('');
         return `
             <section class="diary-day">
-                ${dayHead(`data-day="${day}"`, formatDayShort(date), color && { color, name: moodName(color) }, markers.has(day))}
+                ${dayHead(`data-day="${day}"`, formatDayShort(date), moodByKey(moods[day]), marked.includes(day))}
                 ${notes[day] ? `<div class="diary-day-note">${detail('notes', notes[day], 'diary-event-notes')}</div>` : ''}
                 ${entries ? `<div class="diary-events">${entries}</div>` : ''}
                 ${fileTiles ? `<div class="diary-files">${fileTiles}</div>` : ''}
             </section>`;
-    }).join('');
+    }).join(''));
 }
 
-let diaryFiles = {};
 document.getElementById('diaryContent').addEventListener('click', (e) => {
     const file = e.target.closest('[data-file-day]');
     if (file) {
-        openViewer(diaryFiles[file.dataset.fileDay] || [], Number(file.dataset.fileIndex), { editable: false });
+        openViewer(monthData.attachments[file.dataset.fileDay] || [], Number(file.dataset.fileIndex), { editable: false });
         return;
     }
-    if (e.target.closest('[data-act="diary-retry"]')) { loadMonthEvents(); return; }
+    if (e.target.closest('[data-act="diary-retry"]')) { updateCalendarView(); return; }
     const dayEl = e.target.closest('[data-day]');
     if (dayEl) showSidebar(Number(dayEl.dataset.day));
 });
@@ -764,24 +731,25 @@ document.getElementById('diaryContent').addEventListener('click', (e) => {
  *  navigator beside the month: tapping a month (or a day in it) takes the
  *  calendar there. */
 let yearShown = null;   // the year the pane last drew
-async function loadYearView(year, { keepScroll = false } = {}) {
-    const yearContent = document.getElementById('yearContent');
+async function loadYearView() {
+    const { year } = viewState;
+    const content = document.getElementById('yearContent');
     renderPaneTitle();
-    if (!keepScroll) {
-        yearContent.innerHTML = '<div class="loading-indicator">Loading…</div>';
-        document.getElementById('yearView').scrollTop = 0;   // a new year starts at January
-    }
-    let data;
+    const slow = setTimeout(() => setHtml(content, LOADING), 150);
     try {
-        data = await api(`/get_year?year=${year}`);
+        await read(`/get_year?year=${year}`, (data) => {
+            clearTimeout(slow);
+            if (year === viewState.year) drawYear(year, data.months);
+        });
     } catch (error) {
-        yearContent.innerHTML = `<div class="error-message">Couldn't load ${year}. ${escapeHtml(error.message)}<br>
-            ${RETRY('year-retry')}</div>`;
-        return;
+        clearTimeout(slow);
+        if (year === viewState.year) setHtml(content, failed(error, 'year-retry'));
     }
-    if (year !== viewState.year) return;
+}
+
+function drawYear(year, months) {
     const weekdays = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((d) => `<div class="year-weekday">${d}</div>`).join('');
-    yearContent.innerHTML = data.months.map((m) => {
+    setHtml(document.getElementById('yearContent'), months.map((m) => {
         const name = new Date(year, m.month - 1, 1).toLocaleDateString('en-GB', { month: 'long' });
         const blanks = m.calendar_data.prev_days.map(() => '<div class="year-day year-prev-month"></div>').join('');
         const days = m.calendar_data.current_days.map((day) => {
@@ -799,7 +767,8 @@ async function loadYearView(year, { keepScroll = false } = {}) {
                 <button type="button" class="year-month-title" data-month="${m.month}">${escapeHtml(name)}</button>
                 <div class="year-month-grid">${weekdays}${blanks}${days}</div>
             </section>`;
-    }).join('');
+    }).join(''));
+    if (yearShown !== year) document.getElementById('yearView').scrollTop = 0;   // a new year starts at January
     yearShown = year;
 }
 
@@ -807,12 +776,12 @@ async function loadYearView(year, { keepScroll = false } = {}) {
 function syncPane() {
     renderPaneTitle();
     markMatches();
-    if (isPaneOpen('diary')) loadMonthEvents();
-    if (isPaneOpen('year') && yearShown !== viewState.year) loadYearView(viewState.year);
+    if (isPaneOpen('diary')) drawDiary();
+    if (isPaneOpen('year') && yearShown !== viewState.year) loadYearView();
 }
 
 document.getElementById('yearContent').addEventListener('click', (e) => {
-    if (e.target.closest('[data-act="year-retry"]')) { loadYearView(viewState.year); return; }
+    if (e.target.closest('[data-act="year-retry"]')) { loadYearView(); return; }
     const target = e.target.closest('.year-day[data-day], .year-month-title');
     if (!target) return;
     // The calendar goes to that month; a day also opens in the day panel.

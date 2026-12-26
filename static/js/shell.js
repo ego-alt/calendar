@@ -1,15 +1,10 @@
 /* App-shell controller: the bottom bar swaps between the Calendar and Stats
-   in-page (no full reload), keeps /stats as a real URL via the History API, and lazy-loads the Stats data the first time it's opened. */
+   in-page (no full reload) and keeps /stats as a real URL via the History API. */
 (function () {
     const bar = document.getElementById("tmux");
     if (!bar) return;
     const byId = (id) => document.getElementById(id);
     const tabs = Array.from(bar.querySelectorAll(".tmux-win[data-view]"));
-    let statsLoaded = false;
-    let statsLoading = null;
-
-    /** Load (or reload) Stats. Anything that changes moods, markers or
-     *  entries sets window.statsStale, so the next open shows fresh numbers. */
     let statsYear = null;   // null = last 12 months
     let statsYears = [];    // the years with something logged, newest first
     const periods = () => [null, ...statsYears];
@@ -20,44 +15,28 @@
         document.querySelector('[data-stats-step="1"]').disabled = at <= 0;
     }
     document.querySelectorAll("[data-stats-step]").forEach((b) => b.addEventListener("click", () => {
-        loadStats({ year: periods()[periods().indexOf(statsYear) - Number(b.dataset.statsStep)] });
+        statsYear = periods()[periods().indexOf(statsYear) - Number(b.dataset.statsStep)];
+        loadStats();
     }));
-    function loadStats({ year } = {}) {
-        const changingRange = year !== undefined && year !== statsYear;
-        if (changingRange) statsYear = year;
+    async function loadStats() {
+        const year = statsYear;
+        const status = byId("statsStatus");
+        const say = (html, isError) => { status.innerHTML = html; status.classList.toggle("failed", isError); status.hidden = false; };
+        const slow = setTimeout(() => say("Loading your stats…", false), 150);
         renderStatsTitle();
-        if (statsLoaded && !window.statsStale && !changingRange) return Promise.resolve();
-        if (statsLoading) return statsLoading;
-        const view = document.getElementById("statsView");
-        const status = document.getElementById("statsStatus");
-        const firstLoad = !statsLoaded;
-        if (firstLoad) { view.classList.add("st-loading"); status.classList.remove("failed"); status.textContent = "Loading your stats…"; status.hidden = false; }
-        window.statsStale = false;
-        statsLoading = (async () => {
-            try {
-                const res = await fetch(appUrl("/stats/data" + (statsYear ? `?year=${statsYear}` : "")));
-                if (!res.ok) throw new Error(`stats ${res.status}`);
-                const data = await res.json();
+        try {
+            await read("/stats/data" + (year ? `?year=${year}` : ""), (data) => {
+                clearTimeout(slow);
+                if (year !== statsYear) return;
                 statsYears = data.years;
-                window.renderStats(data);
                 renderStatsTitle();
-                statsLoaded = true;
-                status.hidden = true;
-            } catch (e) {
-                window.statsStale = true;   // try again on the next open
-                console.error("Failed to load stats:", e);
-                if (!statsLoaded) {
-                    status.innerHTML = `<div class="error-message">Couldn't load your stats.<br>${RETRY("stats-retry")}</div>`;
-                    status.classList.add("failed");   // the error line carries its own "!"
-                    status.hidden = false;
-                    status.querySelector(".retry-btn").onclick = () => loadStats();
-                }
-            } finally {
-                view.classList.remove("st-loading");
-                statsLoading = null;
-            }
-        })();
-        return statsLoading;
+                renderStats(data);
+            });
+        } catch (error) {
+            clearTimeout(slow);
+            say(failed(error, "stats-retry"), true);   // the error line carries its own "!"
+            status.querySelector(".retry-btn").onclick = loadStats;
+        }
     }
 
     const PATHS = { calendar: "/", stats: "/stats" };
@@ -74,8 +53,8 @@
         // month / stats light up here; the drawers' toggles are
         // lit by updateTmux.
         tabs.forEach((t) => t.classList.toggle("active", t.dataset.view === view));
-        window.updateTmux?.();
-        if (view === "stats") { fitStats(); loadStats(); }
+        updateTmux();
+        if (view === "stats") loadStats();
         if (push) {
             // A panel's history entry, if one was open, becomes the view's.
             if (layerDepth) { history.replaceState({ view }, "", appUrl(PATHS[view] || "/")); layerDepth = 0; }
@@ -109,7 +88,6 @@
             && byId("termWindow").classList.contains("pane-open")) closePane();
         setView(t.dataset.view);
     }));
-    window.loadStats = loadStats;
 
     /** Opens a day from Stats or Search: the calendar goes to its month. */
     window.openDay = async (iso) => {
@@ -132,20 +110,24 @@
             setTimeout(syncLayers, 0);
             return;
         }
-        const path = location.pathname.replace(/\/+$/, "");
-        let view = "calendar";
-        if (e.state && e.state.view) view = e.state.view;
-        else if (path.endsWith("/stats")) view = "stats";
+        const view = e.state?.view || (viewInAddress() === "stats" ? "stats" : "calendar");
         setView(view, { push: false });
     });
 
-    // Initial view comes from the server (active_view); the URL already matches.
-    setView(window.INITIAL_VIEW || "calendar", { push: false });
-    if (window.INITIAL_PANE) {
+    /** What a link straight to a view opens: "stats", "search" or "". */
+    function viewInAddress() { return location.pathname.slice(appUrl("/").length).replace(/\/+$/, ""); }
+
+    const opened = viewInAddress();
+    setView(opened === "stats" ? "stats" : "calendar", { push: false });
+    if (opened === "search") {
         history.replaceState({ view: "calendar" }, "", appUrl("/"));
-        openPane(window.INITIAL_PANE);
+        openPane("search");
     }
 
-    // Warm the Stats view in the background so opening it is instant.
-    if (window.SIGNED_IN) (window.requestIdleCallback || ((f) => setTimeout(f, 1200)))(() => loadStats());
+    // Back in the app: what changed elsewhere meanwhile, and the right "today".
+    document.addEventListener("visibilitychange", () => {
+        if (document.hidden || !window.SIGNED_IN) return;
+        if (isoFromDate(new Date()) !== isoFromDate(TODAY) && !entryForm) location.reload();
+        else updateCalendarView();
+    });
 })();

@@ -3,11 +3,12 @@ import pathlib
 import secrets
 
 import click
-from flask import Flask
+from flask import Flask, request
 from flask_login import LoginManager
 from flask_migrate import Migrate
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+from assets import static_version
 from models import db
 from proxy_auth import load_user_from_proxy_header
 from routes import (
@@ -47,16 +48,18 @@ def create_app(config=None):
 
     app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1, x_prefix=1)
 
-    # Version static URLs by file date, so a deploy's new CSS/JS is fetched
-    # at once instead of an older copy from the browser or offline cache.
     @app.url_defaults
-    def _static_version(endpoint, values):
-        if endpoint == "static" and "filename" in values and "v" not in values:
-            path = pathlib.Path(app.static_folder) / values["filename"]
-            try:
-                values["v"] = int(path.stat().st_mtime)
-            except OSError:
-                pass
+    def version_static(endpoint, values):
+        """Puts the version in a static file's address, so browsers keep it until
+        it changes. Fonts never do, and the stylesheets name them without one."""
+        if endpoint == "static" and not values.get("filename", "").endswith(".woff2"):
+            values["v"] = static_version(app.static_folder)
+
+    @app.after_request
+    def keep_static(response):
+        if request.endpoint == "static" and ("v" in request.args or request.path.endswith(".woff2")):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
 
     @app.errorhandler(413)
     def too_large(_e):
@@ -70,8 +73,8 @@ def create_app(config=None):
     @app.context_processor
     def inject_template_globals():
         # `proxy_mode` lets the shell render a mode-aware logout (dashboard
-        # session vs local) — see templates/index.html. `moods` populates the
-        # search drawer's mood filter from the single source in moods.py.
+        # session vs local) — see templates/index.html. `moods` comes from its
+        # one source, moods.py.
         from moods import MOODS
         from proxy_auth import is_proxy_mode
 

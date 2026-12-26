@@ -76,29 +76,6 @@ function askConfirm(text, { detail = '', ok = 'OK', cancel = 'Cancel', danger = 
     });
 }
 
-/** fetch → JSON, throwing an Error whose message can be shown to the user. */
-async function api(path, { method = 'GET', json, form } = {}) {
-    let response;
-    try {
-        response = await fetch(appUrl(path), {
-            method,
-            headers: json ? { 'Content-Type': 'application/json' } : {},
-            body: json ? JSON.stringify(json) : form,
-        });
-    } catch (_) {
-        throw Object.assign(new Error("Couldn't reach the calendar. Check your connection."), { short: 'offline' });
-    }
-    if (response.status === 401) {
-        throw Object.assign(new Error("You've been signed out. Sign in again, then save; your text is kept."), { short: 'signed out' });
-    }
-    let data = {};
-    try { data = await response.json(); } catch (_) { /* not JSON */ }
-    if (!response.ok || data.status === 'error') {
-        throw Object.assign(new Error(data.message || `Something went wrong (${response.status}). Try again.`), { status: response.status, data });
-    }
-    return data;
-}
-
 /** Why something failed, as the second half of a bar line: "offline", or the
  *  server's own sentence without its full stop. */
 /** The retry under a list that didn't load: a command, with its key (R). */
@@ -108,14 +85,8 @@ const why = (error) => error.short || error.message.replace(/\.$/, '');
 
 // ---------- offline ----------
 
-// The app and the days you've already looked at open offline (sw.js). Saving
-// needs the connection: a failed save keeps the form and its draft.
-if ('serviceWorker' in navigator && window.SIGNED_IN) {
-    window.addEventListener('load', () => {
-        navigator.serviceWorker.register(appUrl('/sw.js'), { scope: appUrl('/') })
-            .catch((err) => console.warn('Service worker registration failed:', err));
-    });
-}
+// What you've already looked at opens offline (data.js). Saving needs the
+// connection: a failed save keeps the form and its draft.
 window.addEventListener('offline', () => toast("You're offline. You can read; saving waits until you're back.", { error: true }));
 window.addEventListener('online', () => toast('Back online'));
 
@@ -274,32 +245,20 @@ function latestDraftFor(iso) {
 const MOODS = window.MOODS || [];
 const moodByKey = (key) => MOODS.find((m) => m.key === key) || null;
 
-/** Repaint one day on the visible calendar after a mood/marker change. */
-function paintDay(year, month, day, { mood, marker } = {}) {
-    // Year view: repaint that one cell in place (no reload, no scroll jump).
-    const yearCell = document.querySelector(`#yearView .year-day[data-month="${month}"][data-day="${day}"]`);
-    if (yearCell && viewState.year === year) {
-        if (mood !== undefined) yearCell.style.backgroundColor = mood ? moodByKey(mood).color : '';
-        if (marker !== undefined) {
-            const dot = yearCell.querySelector('.year-marker');
-            if (marker && !dot) yearCell.insertAdjacentHTML('beforeend', '<span class="year-marker" aria-hidden="true"></span>');
-            if (!marker && dot) dot.remove();
-        }
+/** Change one day of the month on screen, and that day in the year. */
+function paintDay(year, month, day, { mood, marker }) {
+    if (monthData?.year === year && monthData.month === month) {
+        if (mood) monthData.moods[day] = mood;
+        else if (mood === null) delete monthData.moods[day];
+        if (marker !== undefined) monthData.marked = [...monthData.marked.filter((d) => d !== day), ...(marker ? [day] : [])];
+        drawMonth(monthData);
     }
-    if (isPaneOpen('diary')) loadMonthEvents();
-    if (year !== viewState.year || month !== viewState.month) return;
-    const cell = document.querySelector(`.day.current-month[data-day="${day}"]`);
-    if (!cell) return;
+    const cell = document.querySelector(`#yearView .year-day[data-month="${month}"][data-day="${day}"]`);
+    if (!cell || yearShown !== year) return;
     if (mood !== undefined) cell.style.backgroundColor = mood ? moodByKey(mood).color : '';
     if (marker !== undefined) {
-        let dot = cell.querySelector('.marker-indicator');
-        if (marker && !dot) {
-            dot = document.createElement('div');
-            dot.className = 'marker-indicator';
-            cell.appendChild(dot);
-        } else if (!marker && dot) {
-            dot.remove();
-        }
+        cell.querySelector('.year-marker')?.remove();
+        if (marker) cell.insertAdjacentHTML('beforeend', '<span class="year-marker" aria-hidden="true"></span>');
     }
 }
 
@@ -307,7 +266,7 @@ function paintDay(year, month, day, { mood, marker } = {}) {
  *  a message if the save fails, and undoable from the toast. */
 async function setDayMood(year, month, day, key, { undoable = true } = {}) {
     const open = dayState && currentOpenDay === day && viewState.year === year && viewState.month === month;
-    const before = open ? dayState.mood : undefined;
+    const before = monthData?.moods[day] ?? null;
     if (open) { dayState.mood = key; renderMoodRow(); }
     paintDay(year, month, day, { mood: key });
     let result;
@@ -315,12 +274,11 @@ async function setDayMood(year, month, day, key, { undoable = true } = {}) {
         result = await api('/mood/update', { method: 'POST', json: { year, month, day, mood: key } });
     } catch (error) {
         if (open) { dayState.mood = before; renderMoodRow(); }
-        paintDay(year, month, day, { mood: before ?? null });
+        paintDay(year, month, day, { mood: before });
         toast(`Couldn't save the mood · ${why(error)}`, { error: true });
         return;
     }
-    window.statsStale = true;
-    document.getElementById('firstRun')?.remove();
+    updateCalendarView({ fresh: true });
     const previous = result.previous ?? null;
     if (!undoable || previous === key) return;
     const label = key ? `Mood: ${moodByKey(key).name}` : 'Mood cleared';
@@ -335,9 +293,9 @@ async function toggleDayMarker(year, month, day) {
         toast(`Couldn't change the marker · ${why(error)}`, { error: true });
         return;
     }
-    window.statsStale = true;
     if (dayState && currentOpenDay === day) { dayState.hasMarker = result.has_marker; renderMoodRow(); }
     paintDay(year, month, day, { marker: result.has_marker });   // quietly: no toast
+    updateCalendarView({ fresh: true });
 }
 
 function renderMoodRow() {
@@ -361,7 +319,7 @@ function renderMoodRow() {
 
 // ---------- panel state ----------
 
-let dayState = null;     // { day, iso, events, attachments }
+let dayState = null;     // the open day (dayOf), or null while its month loads
 let entryForm = null;    // { key, mode, eventId, subId, initial }
 let draftTimer = null;   // pending draft save (debounced keystrokes)
 
@@ -417,48 +375,56 @@ async function stepDay(delta) {
     showSidebar(d.getDate());
 }
 
-async function showSidebar(day) {
+/** Open a day. It's part of the month on screen, so it's there at once; if the
+ *  month is still loading, drawMonth fills it in (syncDay). */
+function showSidebar(day) {
     const sidebar = document.getElementById('sidebar');
-    const content = document.getElementById('sidebarContent');
     if (window.innerWidth <= 640) sidebar.style.height = '';
     requestAnimationFrame(() => sidebar.classList.add('active'));
     currentOpenDay = day;
-    entryForm = null;
-
-    const iso = dayIso(day);
-    // Show the right day straight away, never the previous day's content.
-    content.innerHTML = `
-        ${dayHeader(new Date(viewState.year, viewState.month - 1, day))}
-        <div class="loading-indicator">Loading…</div>`;
-    try {
-        const query = `year=${viewState.year}&month=${viewState.month}&day=${day}`;
-        const [events, attachments] = await Promise.all([
-            api(`/events?${query}`),
-            api(`/attachments?${query}`),
-        ]);
-        if (currentOpenDay !== day) return;   // another day was opened meanwhile
-        dayState = {
-            day, iso, events: events.events, attachments: attachments.attachments,
-            mood: events.mood, hasMarker: events.has_marker, note: events.note || '',
-        };
-        renderDay();
-        const draft = latestDraftFor(iso);
-        if (draft) restoreDraft(draft[0], draft[1].values);
-    } catch (error) {
-        content.innerHTML = `
-            ${dayHeader(new Date(viewState.year, viewState.month - 1, day))}
-            <div class="error-message">${escapeHtml(error.message)}<br>
-                ${RETRY('retry')}</div>`;
-    }
+    openDayState();
 }
 
-/** Re-fetch the open day and the visible calendar after a change. */
+/** Draws the open day afresh, and any draft left on it. */
+function openDayState() {
+    entryForm = null;
+    dayState = monthReady() ? dayOf(currentOpenDay) : null;
+    if (!dayState) {
+        document.getElementById('sidebarContent').innerHTML = `
+            ${dayHeader(new Date(viewState.year, viewState.month - 1, currentOpenDay))}
+            ${monthError ? failed(monthError, 'retry') : LOADING}`;
+        return;
+    }
+    renderDay();
+    const draft = latestDraftFor(dayState.iso);
+    if (draft) restoreDraft(draft[0], draft[1].values);
+}
+
+/** One day of the month on screen. */
+function dayOf(day) {
+    const iso = dayIso(day);
+    return {
+        day, iso,
+        events: (monthData.byDay[day] || []).map((e) => ({ ...e, subevents: e.subevents.filter((s) => s.start_time.startsWith(iso)) })),
+        attachments: monthData.attachments[day] || [],
+        mood: monthData.moods[day] || null,
+        hasMarker: monthData.marked.includes(day),
+        note: monthData.notes[day] || '',
+    };
+}
+
+/** The month was drawn: the open day follows, unless you're writing in it. */
+function syncDay() {
+    if (!document.getElementById('sidebar').classList.contains('active') || currentOpenDay == null) return;
+    if (entryForm || document.activeElement?.id === 'dayNote') return;
+    if (dayState && monthReady() && JSON.stringify(dayOf(currentOpenDay)) === JSON.stringify(dayState)) return;
+    openDayState();
+}
+
+/** After a save: the month again from the server; its days, diary and year follow. */
 async function refreshAfterChange() {
-    window.statsStale = true;
-    document.getElementById('firstRun')?.remove();
-    if (isPaneOpen('year')) loadYearView(viewState.year, { keepScroll: true });
-    if (currentOpenDay != null) await showSidebar(currentOpenDay);
-    await updateCalendarView();
+    if (isPaneOpen('year')) loadYearView();
+    await updateCalendarView({ fresh: true });
 }
 
 function renderDetail(kind, text, extraClass = '') {
@@ -629,8 +595,7 @@ function setUpDayNote() {
         saved = text;
         base = text;
         state.note = text;
-        window.statsStale = true;
-        updateCalendarView();   // the tile's fold follows how much was written
+        updateCalendarView({ fresh: true });   // the tile's fold follows how much was written
         if (!text && previous) {
             toast('Note cleared', { action: 'Undo', onAction: async () => {
                 try {
@@ -640,7 +605,7 @@ function setUpDayNote() {
                     return;
                 }
                 if (dayState === state) { el.value = previous; saved = previous; base = previous; state.note = previous; fit(); }
-                updateCalendarView();
+                updateCalendarView({ fresh: true });
             } });
         }
     }
@@ -957,7 +922,6 @@ async function deleteEntry(eventId, subId = null) {
             await refreshAfterChange();
         },
     });
-    window.statsStale = true;
     await refreshAfterChange();
 }
 
@@ -987,7 +951,7 @@ async function handleAttachmentUpload(event) {
     }
     progress.remove();
     if (added) toast(added === 1 ? 'Attached' : `Attached ${added} files`);
-    await showSidebar(currentOpenDay);
+    await refreshAfterChange();
 }
 
 async function deleteAttachment(attachmentId) {
@@ -998,7 +962,6 @@ async function deleteAttachment(attachmentId) {
         toast(error.message, { error: true });
         return;
     }
-    const day = currentOpenDay;
     toast(`Deleted “${attachment ? attachment.filename : 'attachment'}”`, {
         action: 'Undo',
         onAction: async () => {
@@ -1009,10 +972,10 @@ async function deleteAttachment(attachmentId) {
                 return;
             }
             toast('Restored');
-            if (currentOpenDay === day) await showSidebar(day);
+            await refreshAfterChange();
         },
     });
-    await showSidebar(currentOpenDay);
+    await refreshAfterChange();
 }
 
 // ---------- the attachment viewer ----------
@@ -1063,6 +1026,7 @@ async function saveViewerField(field, value) {
         const res = await api(`/attachments/${a.id}`, { method: 'PATCH', json: { [field]: value } });
         Object.assign(a, res.attachment);
         toast('Saved');
+        updateCalendarView({ fresh: true });
         if (dayState) { dayState.attachments = dayState.attachments.map((x) => (x.id === a.id ? a : x)); renderDay(); }
     } catch (error) {
         toast(error.message, { error: true });
@@ -1165,7 +1129,7 @@ document.getElementById('sidebarContent').addEventListener('click', (e) => {
             openViewer(list, Math.max(0, list.findIndex((a) => a.id === id)));
             break;
         }
-        case 'retry': showSidebar(currentOpenDay); break;
+        case 'retry': updateCalendarView(); break;
         case 'close': closeDayPanel(); break;
         case 'prev-day': stepDay(-1); break;
         case 'next-day': stepDay(1); break;

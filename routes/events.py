@@ -79,6 +79,12 @@ def _fmt_day_span(start, end):
     return f"{start.strftime('%a %-d' if same_month else '%a %-d %b')} – {end.strftime('%a %-d %b')}"
 
 
+def entry_payload(event: Event) -> dict:
+    """An entry with its moments, in order."""
+    moments = sorted(event.subevents, key=lambda s: s.start_time)
+    return {**retrieve_event_data(event), "subevents": [retrieve_event_data(s) for s in moments]}
+
+
 class EntryError(ValueError):
     """An entry the user sent that can't be saved; the message is shown as is."""
 
@@ -219,14 +225,7 @@ def manage_event(event_id):
         return jsonify({"status": "error", "message": "That entry no longer exists."}), 404
 
     if request.method == "GET":
-        subevents = sorted(event.subevents, key=lambda s: s.start_time)
-        return jsonify({
-            "status": "success",
-            "event": {
-                **retrieve_event_data(event),
-                "subevents": [retrieve_event_data(s) for s in subevents],
-            },
-        })
+        return jsonify({"status": "success", "event": entry_payload(event)})
 
     if request.method == "DELETE":
         remove_event_safe(event.id)
@@ -380,29 +379,6 @@ def suggestions():
     return jsonify({"status": "success", "suggestions": out[:200]})
 
 
-@event_blueprint.route("/month", methods=["GET"])
-@json_login_required
-def month_events():
-    year = int(request.args.get("year"))
-    month = int(request.args.get("month"))
-    start_date = datetime(year, month, 1)
-    end_date = datetime(year + 1, 1, 1) if month == 12 else datetime(year, month + 1, 1)
-    events_data = []
-    for event in retrieve_events_within_range(start_date, end_date):
-        subevents = sorted(event.subevents, key=lambda s: s.start_time)
-        event_data = retrieve_event_data(event)
-        event_data["subevents"] = [retrieve_event_data(s) for s in subevents]
-        events_data.append(event_data)
-    notes = {
-        log.date.day: log.note
-        for log in DailyLog.query.filter(
-            DailyLog.user_id == current_user.id, DailyLog.note.isnot(None),
-            DailyLog.date >= start_date.date(), DailyLog.date < end_date.date(),
-        )
-    }
-    return jsonify({"status": "success", "events": events_data, "notes": notes})
-
-
 # Longest span /events/range answers in one go; callers page by date beyond it.
 MAX_RANGE_DAYS = 366
 
@@ -412,7 +388,7 @@ MAX_RANGE_DAYS = 366
 def range_events():
     """Entries overlapping ``from``..``to`` (ISO dates, both inclusive), with
     their moments, and each day's mood and note where it has one. For
-    programmatic clients (the MCP server); the calendar UI asks per day / month.
+    programmatic clients (the MCP server); the calendar itself reads /month.
     The day marker is private and never leaves here."""
     try:
         start_date = datetime.strptime(request.args.get("from", ""), "%Y-%m-%d")
@@ -428,13 +404,7 @@ def range_events():
             "status": "error", "message": f"Ask for at most {MAX_RANGE_DAYS} days at a time.",
         }), 400
 
-    events_data = []
-    for event in retrieve_events_within_range(start_date, end_date):
-        subevents = sorted(event.subevents, key=lambda s: s.start_time)
-        events_data.append({
-            **retrieve_event_data(event),
-            "subevents": [retrieve_event_data(s) for s in subevents],
-        })
+    events_data = [entry_payload(e) for e in retrieve_events_within_range(start_date, end_date)]
     days = [
         {"date": log.date.isoformat(), "mood": log.mood_key, "note": log.note}
         for log in DailyLog.query.filter(

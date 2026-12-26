@@ -63,24 +63,6 @@ def get_month_calendar(year, month):
     }
 
 
-def get_daily_logs(start_date, end_date, user_id: int):
-    daily_info = (
-        DailyLog.query.filter(
-            DailyLog.user_id == user_id,
-            DailyLog.date >= start_date,
-            DailyLog.date < end_date,
-        )
-        .all()
-    )
-    mood_logs = {
-        log.date.day: MOOD_BY_KEY[log.mood_key].color
-        for log in daily_info
-        if log.mood_key
-    }
-    marked_days = [log.date.day for log in daily_info if log.has_marker]
-    return mood_logs, marked_days
-
-
 def collect_event_days_in_range(events, start_date, end_date):
     """Which calendar days (day-of-month) in [start_date, end_date) have any event."""
     days_with_events = set()
@@ -95,72 +77,6 @@ def collect_event_days_in_range(events, start_date, end_date):
             current_date += timedelta(days=1)
 
     return sorted(days_with_events)
-
-
-def get_month_events(start_date, end_date, user_id: int):
-    # Treat null end_time as a single-day event ending at start_time.
-    effective_end = func.coalesce(Event.end_time, Event.start_time)
-    events = Event.query.filter(
-        Event.user_id == user_id,
-        Event.start_time < end_date,
-        effective_end >= start_date,
-    ).all()
-    return collect_event_days_in_range(events, start_date, end_date)
-
-
-def get_month_data(year, month, user_id: int | None):
-    """Helper function to get calendar, mood, and event data for a specific month."""
-    calendar_data = get_month_calendar(year, month)
-    if not user_id:
-        return calendar_data, dict(), list(), list()
-
-    start_date = datetime(year, month, 1).date()
-    end_date = (datetime(year, month + 1, 1) if month < 12 else datetime(year + 1, 1, 1)).date()
-
-    mood_colors, days_with_marker = get_daily_logs(start_date, end_date, user_id)
-    days_with_events = get_month_events(start_date, end_date, user_id)
-    return calendar_data, mood_colors, days_with_events, days_with_marker
-
-
-def get_month_details(year, month, user_id: int | None) -> dict:
-    """Per day of the month: how many entries, how much was written (title +
-    notes of entries and moments, and the day's note, in characters) and how
-    many attachments.
-    Drives the folded corners, photo notches and the status line."""
-    if not user_id:
-        return {}
-    from models import Attachment, SubEvent
-
-    start = datetime(year, month, 1)
-    end = datetime(year + 1, 1, 1) if month == 12 else datetime(year, month + 1, 1)
-    info: dict[int, dict] = defaultdict(lambda: {"entries": 0, "chars": 0, "attachments": 0})
-    effective_end = func.coalesce(Event.end_time, Event.start_time)
-    events = Event.query.filter(
-        Event.user_id == user_id, Event.start_time < end, effective_end >= start
-    ).all()
-    for e in events:
-        first = max(e.start_time.date(), start.date())
-        last = min((e.end_time or e.start_time).date(), (end - timedelta(days=1)).date())
-        d = first
-        while d <= last:
-            info[d.day]["entries"] += 1
-            info[d.day]["chars"] += len(e.name or "") + len(e.notes or "")
-            d += timedelta(days=1)
-    for s in SubEvent.query.join(Event).filter(
-        Event.user_id == user_id, SubEvent.start_time >= start, SubEvent.start_time < end
-    ):
-        info[s.start_time.day]["chars"] += len(s.name or "") + len(s.notes or "")
-    for a in Attachment.query.join(DailyLog).filter(
-        DailyLog.user_id == user_id, DailyLog.date >= start.date(), DailyLog.date < end.date()
-    ):
-        info[a.daily_log.date.day]["attachments"] += 1
-    for log in DailyLog.query.filter(   # the day's own note counts as writing too
-        DailyLog.user_id == user_id, DailyLog.note.isnot(None),
-        DailyLog.date >= start.date(), DailyLog.date < end.date(),
-    ):
-        info[log.date.day]["chars"] += len(log.note)
-        info[log.date.day]["note"] = True
-    return {day: dict(v) for day, v in info.items()}
 
 
 def get_year_data(year: int, user_id: int | None) -> list[dict]:

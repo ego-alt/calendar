@@ -6,7 +6,7 @@ from tests.test_routes import _upload
 
 
 def _day_attachments(client, y, m, d):
-    return client.get(f"/attachments?year={y}&month={m}&day={d}").get_json()["attachments"]
+    return client.get(f"/month?year={y}&month={m}").json["attachments"].get(str(d), [])
 
 
 # ---------- receipts ----------

@@ -3,7 +3,19 @@ the favicon. Served from the app root so behind the dashboard they live at
 /calendar/manifest.webmanifest and /calendar/sw.js, and the worker's scope is
 the whole /calendar/ mount."""
 
-from flask import Blueprint, current_app, jsonify, request, send_from_directory, url_for
+from pathlib import Path
+
+from flask import (
+    Blueprint,
+    current_app,
+    jsonify,
+    make_response,
+    request,
+    send_from_directory,
+    url_for,
+)
+
+from assets import static_version
 
 pwa_blueprint = Blueprint("pwa", __name__)
 
@@ -34,8 +46,9 @@ def manifest():
 
 @pwa_blueprint.route("/sw.js")
 def service_worker():
-    response = send_from_directory(current_app.static_folder + "/js", "sw.js",
-                                   mimetype="application/javascript")
+    script = Path(current_app.static_folder, "js", "sw.js").read_text()
+    response = make_response(script.replace("__VERSION__", static_version(current_app.static_folder)))
+    response.mimetype = "application/javascript"
     response.headers["Cache-Control"] = "no-cache"   # updates roll out promptly
     return response
 

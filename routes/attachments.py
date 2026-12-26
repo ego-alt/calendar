@@ -64,7 +64,7 @@ def _make_thumb(source, stored_name):
 attachment_blueprint = Blueprint("attachments", __name__, url_prefix="/attachments")
 
 
-def _attachment_payload(attachment):
+def attachment_payload(attachment):
     return {
         "id": attachment.id,
         "filename": attachment.original_filename,
@@ -87,47 +87,6 @@ def _get_owned_attachment(attachment_id):
         .filter(Attachment.id == attachment_id, DailyLog.user_id == current_user.id)
         .first()
     )
-
-
-@attachment_blueprint.route("", methods=["GET"])
-@json_login_required
-def list_attachments():
-    year = int(request.args.get("year"))
-    month = int(request.args.get("month"))
-    day = int(request.args.get("day"))
-    date = datetime(year, month, day).date()
-
-    daily_log = (
-        DailyLog.query.options(joinedload(DailyLog.attachments))
-        .filter_by(user_id=current_user.id, date=date)
-        .first()
-    )
-    attachments = daily_log.attachments if daily_log else []
-    return jsonify({
-        "status": "success",
-        "attachments": [_attachment_payload(a) for a in attachments],
-    })
-
-
-@attachment_blueprint.route("/month", methods=["GET"])
-@json_login_required
-def month_attachments():
-    """A month's attachments by day of month, for the Diary."""
-    year = int(request.args.get("year"))
-    month = int(request.args.get("month"))
-    start = datetime(year, month, 1).date()
-    end = (datetime(year + 1, 1, 1) if month == 12 else datetime(year, month + 1, 1)).date()
-    logs = (
-        DailyLog.query.options(joinedload(DailyLog.attachments))
-        .filter(DailyLog.user_id == current_user.id, DailyLog.date >= start, DailyLog.date < end)
-        .all()
-    )
-    by_day = {
-        log.date.day: [_attachment_payload(a) for a in log.attachments]
-        for log in logs
-        if log.attachments
-    }
-    return jsonify({"status": "success", "attachments": by_day})
 
 
 @attachment_blueprint.route("", methods=["POST"])
@@ -208,7 +167,7 @@ def upload_attachment():
     db.session.commit()
     link_to_entries(current_user.id, [date])
     db.session.refresh(attachment)
-    return jsonify({"status": "success", "attachment": _attachment_payload(attachment)})
+    return jsonify({"status": "success", "attachment": attachment_payload(attachment)})
 
 
 def link_to_entries(user_id: int, dates) -> int:
@@ -278,7 +237,7 @@ def download_attachment(attachment_id):
         mimetype=attachment.mime_type,
         download_name=attachment.original_filename,
         as_attachment=not viewable,   # anything else is a download, never rendered here
-        max_age=86400,
+        max_age=31536000,
     )
     return _safe_headers(response)
 
@@ -294,7 +253,7 @@ def attachment_thumb(attachment_id):
         source = pathlib.Path(current_app.config["ATTACHMENT_DIR"]) / attachment.stored_name
         if _make_thumb(source, attachment.stored_name) is None:
             return jsonify({"status": "error", "message": "No preview."}), 404
-    response = send_from_directory(path.parent, path.name, mimetype="image/jpeg", max_age=86400)
+    response = send_from_directory(path.parent, path.name, mimetype="image/jpeg", max_age=31536000)
     return _safe_headers(response)
 
 
@@ -317,7 +276,7 @@ def update_attachment(attachment_id):
                 return jsonify({"status": "error", "message": "That entry no longer exists."}), 404
         attachment.event_id = event_id
     db.session.commit()
-    return jsonify({"status": "success", "attachment": _attachment_payload(attachment)})
+    return jsonify({"status": "success", "attachment": attachment_payload(attachment)})
 
 
 @attachment_blueprint.route("/<int:attachment_id>", methods=["DELETE"])

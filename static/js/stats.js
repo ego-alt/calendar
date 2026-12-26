@@ -19,7 +19,9 @@ function renderStats(data) {
         `<span class="diary-mood" style="--mood: ${m.color}"><span class="mood-dot" aria-hidden="true"></span>${escapeHtml(m.name)}</span>`).join("");
     renderWeekdays(data);
     renderMoodWith(data.mood_with);
-    fitStats();
+    const weeks = $("statsScroll");
+    weeks.scrollLeft = weeks.scrollWidth;   // the latest in sight
+    renderTrend();
 }
 
 /** A column for each week, Monday at the top, with the months along it. */
@@ -35,16 +37,9 @@ function renderDays(days) {
     document.getElementById("statsDays").innerHTML = [...months, ...weekdays, ...tiles].join("");
 }
 
-/** What needs the view on screen: the latest weeks in sight, the trend at its width. */
-function fitStats() {
-    const scroller = document.getElementById("statsScroll");
-    scroller.scrollLeft = scroller.scrollWidth;
-    renderTrend();
-}
-
 function renderTrend() {
     const el = document.getElementById("trend");
-    if (!statsShown?.tiles.logged || !el.clientWidth) return;   // drawn once it's on screen (fitStats)
+    if (!statsShown?.tiles.logged || !el.clientWidth) return;   // not on screen
     const labels = statsShown.score_labels;
     const trend = rolling(statsShown.trend, trendDays);
     if (trend.filter((d) => d.v != null).length < 7) {

@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 
-from flask import Blueprint, jsonify, redirect, render_template, request, url_for
+from flask import Blueprint, jsonify, request
 from flask_login import current_user
 
 from models import DailyLog, Event, db
@@ -45,16 +45,6 @@ def _known_people(user_id):
             if part:
                 names.add(part)
     return sorted(names)
-
-
-@search_blueprint.route("")
-def search_page():
-    # Deep link: the calendar with its Search drawer open.
-    if not current_user.is_authenticated:
-        return redirect(url_for("index_routes.index"))
-    from .index import build_index_context
-
-    return render_template("index.html", **build_index_context(), active_view="calendar", open_pane="search")
 
 
 @search_blueprint.route("/data", methods=["GET"])
