@@ -51,8 +51,8 @@ def create_app(config=None):
     @app.url_defaults
     def version_static(endpoint, values):
         """Puts the version in a static file's address, so browsers keep it until
-        it changes. Fonts never do, and the stylesheets name them without one."""
-        if endpoint == "static" and not values.get("filename", "").endswith(".woff2"):
+        it changes. (Stylesheets name the fonts without one: those never do.)"""
+        if endpoint == "static":
             values["v"] = static_version(app.static_folder)
 
     @app.after_request

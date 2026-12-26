@@ -3,7 +3,8 @@
  * different; offline, the last one stays. */
 const DATA_CACHE = 'calendar-data';
 const dataCache = 'caches' in window ? caches.open(DATA_CACHE).catch(() => null) : null;
-const kept = new Map();     // path → { text, data }
+const kept = new Map();     // path → the answer's text; every draw gets its own copy
+const asking = new Map();   // reads on their way, so two views share one
 const saves = new Set();    // changes on their way to the server
 let saveCount = 0;
 
@@ -36,53 +37,70 @@ async function ask(path, { method = 'GET', json, form } = {}) {
 async function api(path, options = {}) {
     const answer = ask(path, options);
     if (!options.method) return (await answer).data;
+    if (options.form) {   // uploads are long: reads don't wait, they ask again after
+        try { return (await answer).data; } finally { saveCount++; }
+    }
     saveCount++;
     saves.add(answer);
     try { return (await answer).data; } finally { saves.delete(answer); }
 }
 
+function askOnce(path) {
+    const key = `${saveCount} ${path}`;
+    if (!asking.has(key)) asking.set(key, ask(path).finally(() => asking.delete(key)));
+    return asking.get(key);
+}
+
 /** Draws `path` from the kept answer (unless `fresh`), then from the server's if
- *  that's different. Fails only when there was nothing to draw. */
-async function read(path, draw, { fresh = false } = {}) {
-    const known = kept.get(path) || await recall(path);
-    if (known && !fresh) draw(known.data);
-    let answer, asked;
+ *  that's different. `waiting` runs if there's nothing to draw for a moment, and
+ *  nothing is drawn once it isn't `wanted`. Fails only when there was nothing
+ *  to draw, or you're signed out. */
+async function read(path, draw, { fresh = false, wanted = () => true, waiting = () => {} } = {}) {
+    const slow = setTimeout(() => { if (wanted()) waiting(); }, 150);
+    const show = (text) => { clearTimeout(slow); if (wanted()) draw(JSON.parse(text)); };
     try {
-        do {   // never an answer from before a save
-            await Promise.allSettled(saves);
-            asked = saveCount;
-            answer = await ask(path);
-        } while (asked !== saveCount);
-    } catch (error) {
-        if (known && !fresh && error.status !== 401) return;
-        throw error;
+        const known = await recall(path);
+        if (known && !fresh) show(known);
+        let answer, asked;
+        try {
+            do {   // never an answer from before a save
+                await Promise.allSettled(saves);
+                asked = saveCount;
+                answer = await askOnce(path);
+            } while (asked !== saveCount);
+        } catch (error) {
+            if (error.status !== 401 && ((known && !fresh) || !wanted())) return;
+            throw error;
+        }
+        if (known && JSON.parse(known).user !== answer.data.user) {   // someone else signed in here
+            await forget();
+            location.reload();
+            return;
+        }
+        if (known !== answer.text) keep(path, answer.text);
+        if (known !== answer.text || fresh) show(answer.text);
+    } finally {
+        clearTimeout(slow);
     }
-    if (known && known.data.user !== answer.data.user) {   // someone else signed in here
-        await forget();
-        location.reload();
-        return;
-    }
-    const same = known?.text === answer.text;
-    if (!same) keep(path, answer);
-    if (!same || fresh) draw(answer.data);
 }
 
 /** Has `path` ready for when it's opened. */
 async function warm(path) {
-    if (!kept.has(path) && !await recall(path)) await read(path, () => {}).catch(() => {});
+    if (!await recall(path)) await read(path, () => {}).catch(() => {});
 }
 
 async function recall(path) {
-    const saved = await (await dataCache)?.match(appUrl(path));
-    if (!saved) return undefined;
-    const text = await saved.text();
-    kept.set(path, { text, data: JSON.parse(text) });
+    if (!kept.has(path)) {
+        const saved = await (await dataCache)?.match(appUrl(path));
+        if (!saved) return undefined;
+        kept.set(path, await saved.text());
+    }
     return kept.get(path);
 }
 
-async function keep(path, answer) {
-    kept.set(path, answer);
-    await (await dataCache)?.put(appUrl(path), new Response(answer.text)).catch(() => {});
+async function keep(path, text) {
+    kept.set(path, text);
+    await (await dataCache)?.put(appUrl(path), new Response(text)).catch(() => {});
 }
 
 /** Signed out: nothing stays on the device, and the next visit asks the server. */

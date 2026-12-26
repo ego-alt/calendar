@@ -22,18 +22,14 @@
         const year = statsYear;
         const status = byId("statsStatus");
         const say = (html, isError) => { status.innerHTML = html; status.classList.toggle("failed", isError); status.hidden = false; };
-        const slow = setTimeout(() => say("Loading your stats…", false), 150);
         renderStatsTitle();
         try {
             await read("/stats/data" + (year ? `?year=${year}` : ""), (data) => {
-                clearTimeout(slow);
-                if (year !== statsYear) return;
                 statsYears = data.years;
                 renderStatsTitle();
                 renderStats(data);
-            });
+            }, { wanted: () => year === statsYear, waiting: () => say("Loading your stats…", false) });
         } catch (error) {
-            clearTimeout(slow);
             say(failed(error, "stats-retry"), true);   // the error line carries its own "!"
             status.querySelector(".retry-btn").onclick = loadStats;
         }

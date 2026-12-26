@@ -76,11 +76,11 @@ function askConfirm(text, { detail = '', ok = 'OK', cancel = 'Cancel', danger = 
     });
 }
 
-/** Why something failed, as the second half of a bar line: "offline", or the
- *  server's own sentence without its full stop. */
 /** The retry under a list that didn't load: a command, with its key (R). */
 const RETRY = (act) => `<button class="link-btn retry-btn" type="button" data-act="${act}"><span class="key-hint">[r] </span><span class="cmd-word">try again</span></button>`;
 
+/** Why something failed, as the second half of a bar line: "offline", or the
+ *  server's own sentence without its full stop. */
 const why = (error) => error.short || error.message.replace(/\.$/, '');
 
 // ---------- offline ----------
@@ -323,9 +323,6 @@ let dayState = null;     // the open day (dayOf), or null while its month loads
 let entryForm = null;    // { key, mode, eventId, subId, initial }
 let draftTimer = null;   // pending draft save (debounced keystrokes)
 
-function dayIso(day) {
-    return isoFromDate(new Date(viewState.year, viewState.month - 1, day));
-}
 function findEntry(eventId, subId) {
     const event = (dayState?.events || []).find((e) => e.id === eventId);
     if (!event || subId == null) return event;
@@ -400,9 +397,9 @@ function openDayState() {
     if (draft) restoreDraft(draft[0], draft[1].values);
 }
 
-/** One day of the month on screen. */
+/** One day of the month on screen, its entries with that day's moments. */
 function dayOf(day) {
-    const iso = dayIso(day);
+    const iso = isoFromDate(new Date(monthData.year, monthData.month - 1, day));
     return {
         day, iso,
         events: (monthData.byDay[day] || []).map((e) => ({ ...e, subevents: e.subevents.filter((s) => s.start_time.startsWith(iso)) })),

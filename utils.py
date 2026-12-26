@@ -1,4 +1,3 @@
-import calendar
 from collections import defaultdict
 from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -12,7 +11,7 @@ from moods import MOOD_BY_KEY, MOODS
 
 def viewer_today() -> date:
     """Today where the viewer is, in their device's zone (the `tz` cookie
-    shell.js sets), not the server's: in Hong Kong a UTC server is still on
+    index.js sets), not the server's: in Hong Kong a UTC server is still on
     yesterday until 8am. UTC without the cookie or outside a request."""
     zone = request.cookies.get("tz") if has_request_context() else None
     try:
@@ -36,33 +35,6 @@ def parse_event_datetime(date_str, time_str=None, is_end: bool = False):
     return datetime.combine(date, time_obj)
 
 
-def get_month_calendar(year, month):
-    # Get the first day of the month and number of days
-    first_day = datetime(year, month, 1)
-    _, num_days = calendar.monthrange(year, month)
-
-    # Get the previous month's trailing days
-    if first_day.weekday() != 0:  # If month doesn't start on Monday
-        prev_month = first_day - timedelta(days=1)
-        _, prev_month_days = calendar.monthrange(prev_month.year, prev_month.month)
-        prev_days = list(range(prev_month_days - first_day.weekday() + 1, prev_month_days + 1))
-    else:
-        prev_days = []
-
-    # Current month's days
-    current_days = list(range(1, num_days + 1))
-
-    # Next month's leading days
-    total_days = len(prev_days) + len(current_days)
-    next_days = list(range(1, 43 - total_days))
-
-    return {
-        "prev_days": prev_days,
-        "current_days": current_days,
-        "next_days": next_days,
-    }
-
-
 def collect_event_days_in_range(events, start_date, end_date):
     """Which calendar days (day-of-month) in [start_date, end_date) have any event."""
     days_with_events = set()
@@ -79,20 +51,8 @@ def collect_event_days_in_range(events, start_date, end_date):
     return sorted(days_with_events)
 
 
-def get_year_data(year: int, user_id: int | None) -> list[dict]:
-    """Twelve months of calendar metadata in one pass (avoids 12× DB round-trips)."""
-    if not user_id:
-        return [
-            {
-                "month": m,
-                "calendar_data": get_month_calendar(year, m),
-                "mood_colors": {},
-                "days_with_events": [],
-                "days_with_marker": [],
-            }
-            for m in range(1, 13)
-        ]
-
+def get_year_data(year: int, user_id: int) -> list[dict]:
+    """Twelve months of moods, markers and days with entries in one pass (avoids 12× DB round-trips)."""
     year_start = date(year, 1, 1)
     year_end = date(year + 1, 1, 1)
 
@@ -131,7 +91,6 @@ def get_year_data(year: int, user_id: int | None) -> list[dict]:
         months_data.append(
             {
                 "month": month,
-                "calendar_data": get_month_calendar(year, month),
                 "mood_colors": dict(mood_by_month[month]),
                 "days_with_events": collect_event_days_in_range(events, m_start, m_end),
                 "days_with_marker": sorted(markers_by_month[month]),
@@ -298,8 +257,7 @@ def get_stats_data(user_id: int, year: int | None = None) -> dict:
             if by_name.get(m.name)
         ]
 
-    # Distribution stays in palette order (Great -> Rough); top mood is the
-    # most common, picked separately rather than by reordering the legend.
+    # Distribution stays in palette order (Great -> Rough).
     counts = defaultdict(int)
     for m in window.values():
         counts[m.name] += 1
@@ -313,8 +271,6 @@ def get_stats_data(user_id: int, year: int | None = None) -> dict:
         for m in MOODS
         if counts.get(m.name)
     ]
-    top = max(distribution, key=lambda x: x["count"]) if distribution else None
-    top_mood = {"name": top["name"], "color": top["color"]} if top else None
 
     # Streaks (consecutive logged days). Days are usually logged in the
     # evening, so an unlogged today doesn't break the streak: count from
@@ -335,13 +291,6 @@ def get_stats_data(user_id: int, year: int | None = None) -> dict:
     weekday = [_mix([m for dt, m in window.items() if dt.weekday() == wd]) for wd in range(7)]
 
     slot_index = {s: i for i, s in enumerate(slots)}
-    month_mix = [
-        {
-            "label": date(y, m, 1).strftime("%b"),
-            "segments": _mix([mo for dt, mo in window.items() if (dt.year, dt.month) == (y, m)]),
-        }
-        for (y, m) in slots
-    ]
 
     # Events.
     events = (
@@ -365,12 +314,10 @@ def get_stats_data(user_id: int, year: int | None = None) -> dict:
 
     trend = compute_trend(user_id, start, end)
     scores = {dt: m.score for dt, m in window.items()}
-    includes_today = end == today
 
     return {
         "year": year,
         "years": stats_years(user_id),
-        "includes_today": includes_today,
         "mood_with": mood_with(user_id, start, end, scores),
         "range_start": start.isoformat(),
         "range_end": end.isoformat(),
@@ -378,14 +325,11 @@ def get_stats_data(user_id: int, year: int | None = None) -> dict:
         "tiles": {
             "logged": len(window),
             "total": (end - start).days + 1,
-            "current_streak": current if includes_today else None,
-            "today_logged": today_logged,
+            "current_streak": current if end == today else None,
             "longest_streak": longest,
-            "top_mood": top_mood,
         },
         "distribution": distribution,
         "weekday": weekday,
-        "month_mix": month_mix,
         "events_per_month": events_per_month,
         "trend": trend,
         "score_labels": [

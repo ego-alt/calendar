@@ -5,10 +5,6 @@ from flask_login import current_user
 from werkzeug.exceptions import HTTPException
 
 
-def current_user_id():
-    return current_user.id if current_user.is_authenticated else None
-
-
 def json_login_required(func):
     @wraps(func)
     def wrapper(*args, **kwargs):
