@@ -14,12 +14,6 @@ function renderStats(data) {
         return;
     }
 
-    const streak = tiles.current_streak
-        ? `${tiles.current_streak}‑day streak${tiles.today_logged ? "" : ", today still open"}` : "";
-    const written = data.events_per_month.reduce((n, m) => n + m.count, 0);
-    $("statsSum").textContent = [`${tiles.logged} of ${tiles.total} days logged`, `${written} with entries`, streak,
-        `longest ${tiles.longest_streak}`, `mostly ${tiles.top_mood.name.toLowerCase()}`].filter(Boolean).map((bit) => bit.replaceAll(" ", "\u00a0")).join("\u00a0· ");
-
     renderDays(data.days);
     $("statsLegend").innerHTML = (window.MOODS || []).map((m) =>
         `<span class="diary-mood" style="--mood: ${m.color}"><span class="mood-dot" aria-hidden="true"></span>${escapeHtml(m.name)}</span>`).join("");
