@@ -1,76 +1,30 @@
-/* Diary search — its own top-level view (#searchView). The page shell (centering,
-   top padding, the .st-header heading) is shared with Stats; this styles the query
-   controls and the result list. Loaded after stats.css. */
-
-.search-controls {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-    margin-bottom: var(--space-4);
-}
-.search-controls .input {
-    width: 100%;
-    box-sizing: border-box;
-}
-/* Date / mood / who / where flow in a row that wraps on narrow screens. */
-.search-filters {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-    gap: var(--space-2);
-}
-
-/* Read-only note of what the query router interpreted (date/mood lanes). */
-.search-interpreted {
-    font-size: var(--text-sm);
-    color: var(--color-text-secondary);
-    background: var(--color-bg-inset);
-    border: 1px solid var(--color-border-soft);
-    border-radius: var(--radius-sm);
-    padding: var(--space-2) var(--space-3);
-    margin-bottom: var(--space-4);
-}
-
-.search-results {
-    display: flex;
-    flex-direction: column;
-    gap: var(--space-3);
-}
-/* Result cards reuse the .diary-event look (index.css); this adds the date header. */
-.search-result-date {
-    font-size: var(--text-sm);
-    color: var(--color-text-muted);
+/* Search, in the calendar's drawer: a prompt, then results as the diary's own
+   days and entries (index.css). A match is marked as a pager would. */
+#searchView { padding-top: 0; }
+.search-box {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    display: block;
     margin-bottom: var(--space-1);
+    padding: var(--space-4) 0 var(--space-2);
+    background: var(--color-bg-pane);
 }
-.search-hint { padding: var(--space-4) 0; }
-
-/* ---- search: row, filters (folded on phones), highlights, more ---- */
-.search-row { display: flex; gap: var(--space-2); }
-.search-row #searchInput { flex: 1; min-width: 0; }
-.filters-btn { display: none; white-space: nowrap; }
-.filters-count {
-    margin-left: 6px;
-    min-width: 18px;
-    padding: 0 5px;
-    border-radius: var(--radius-pill);
-    background: var(--color-accent);
-    color: var(--color-on-accent);
-    font-size: var(--text-xs);
+.search-box .input { width: 100%; box-sizing: border-box; padding-left: 3ch; }
+.search-box .input::-webkit-search-cancel-button { display: none; }
+.search-prompt {
+    position: absolute;
+    top: var(--space-4);
+    bottom: var(--space-2);
+    left: 1ch;
+    display: flex;
+    align-items: center;
+    font-family: var(--font-mono);
+    font-size: var(--text-sm);
+    color: var(--color-accent);
 }
-.filters-count[hidden] { display: none; }
-.filter-field { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.filter-field span { font-size: var(--text-sm); color: var(--color-text-muted); }
-.filter-field .input { flex: 1; min-width: 0; }
-.search-results mark {
-    background: var(--color-match);
-    color: inherit;
-    border-radius: var(--radius-mark);
-    padding: 0 1px;
-}
-.search-result-date { display: flex; align-items: center; gap: var(--space-3); }
-.search-footer { margin: var(--space-4) 0; }
-@media (max-width: 640px) {
-    .filters-btn { display: inline-flex; align-items: center; }
-    .search-filters { display: none; }
-    .search-filters.open { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: var(--space-2); }
-    .search-filters.open .filter-field:nth-child(-n+2) { grid-column: 1 / -1; }
-}
+.search-found { margin-bottom: var(--space-3); font-family: var(--font-mono); font-size: var(--text-xs); color: var(--color-text-muted); }
+.search-example { display: block; margin: var(--space-3) 0 0 calc(-1 * var(--space-1)); }
+#searchResults .diary-day-head:not(:first-child) { margin-top: var(--space-3); }
+#searchResults mark, .day.match::after { background: var(--color-accent-hover); color: var(--color-on-accent); }
+.day.match::after { padding: 0 3px; opacity: 1; }

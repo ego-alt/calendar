@@ -6,7 +6,7 @@
 /* Chrome in monospace: buttons, labels and small UI text (controls that reset
    their font say so themselves, messages have their own section). Headings
    and what you wrote stay in Inter. */
-.btn, .weekday, .year-weekday, .mood-chip, .st-tab, .filter-field, .modal-actions, .attachment-delete {
+.btn, .weekday, .year-weekday, .mood-chip, .modal-actions, .attachment-delete {
     font-family: var(--font-mono);
 }
 
@@ -688,19 +688,19 @@ h2 {
    One voice wherever the calendar speaks: grey monospace lines, a problem
    marked "!", anything else "›" like the status line, left-aligned. No colour
    and no boxes; red is only for buttons that destroy something. */
-.form-error, .error-message, .toast, .loading-indicator, .no-events, .search-hint, .search-footer, .st-status,
+.form-error, .error-message, .toast, .loading-indicator, .no-events, .search-hint, .st-status,
 .form-note, .upload-progress {
     font-family: var(--font-mono);
     font-size: var(--text-xs);   /* system output: the bar's size */
     text-align: left;
 }
 .form-error, .error-message { color: var(--color-text-secondary); }
-.loading-indicator, .no-events, .search-hint, .search-footer, .st-status, .form-note, .upload-progress { color: var(--color-text-muted); }
+.loading-indicator, .no-events, .search-hint, .st-status, .form-note, .upload-progress { color: var(--color-text-muted); }
 .form-error::before, .error-message::before, .toast-error::before { content: "!"; font-weight: 700; color: var(--color-text-muted); }
-.loading-indicator::before, .no-events::before, .search-hint::before, .search-footer::before, .st-status::before,
+.loading-indicator::before, .no-events::before, .search-hint::before, .st-status::before,
 .form-note::before, .upload-progress::before, .toast:not(.toast-error)::before { content: "›"; color: var(--color-text-muted); }
 .form-error::before, .error-message::before, .loading-indicator::before, .no-events::before, .search-hint::before,
-.search-footer::before, .st-status::before, .form-note::before, .upload-progress::before { margin-right: 0.6ch; }   /* a toast's gap spaces its mark */
+.st-status::before, .form-note::before, .upload-progress::before { margin-right: 0.6ch; }   /* a toast's gap spaces its mark */
 .st-status.failed::before { content: none; }   /* its error line carries the "!" */
 
 /* Standing in for a list (loading, nothing there, didn't load), at the content's edge. */
@@ -1309,14 +1309,12 @@ body.signed-out .login-overlay { background: var(--color-bg-base); }
 
 
 /* ---- facts in monospace, words in Inter (the logbook voice) ---- */
-.day::after, .year-day::after, .search-result-date,
-.st-tile .n, .st-range, .shelf-count,
-.attachment-caption, .search-footer, .upload-progress {
+.day::after, .year-day::after,
+.shelf-count,
+.attachment-caption, .upload-progress {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
 }
-/* Page headings (the month, Diary, Year) stay in the heading face, like
-   "Your year in moods" and "Search" on the other tabs. */
 
 /* ---- the mosaic's depth ---- */
 /* a folded corner (bottom-right) that grows with how much was written */
@@ -1427,7 +1425,7 @@ body.signed-out .login-overlay { background: var(--color-bg-base); }
 
 /* dates read as dates, in the theme's green */
 .drawer-head .day-title, .drawer-title .pane-year, .drawer-title .pane-month,
-.diary-date, .entry-span, .search-result-date {
+.diary-date, .entry-span {
     color: var(--color-syn-date);
 }
 

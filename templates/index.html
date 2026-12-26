@@ -44,9 +44,9 @@
             <button type="button" class="btn btn-primary" id="firstRunBtn">Log today</button>
         </div>
         {% endif %}
-        <!-- The centerpiece is the month. A context drawer (Year or Diary)
+        <!-- The centerpiece is the month. A context drawer (Year, Diary or Search)
              slides over the page from the right, closed until asked for
-             (y / d), mirroring the day panel on the left. -->
+             (y / d / /), mirroring the day panel on the left. -->
         <section class="term" id="termWindow">
             <header class="term-bar">
                 <h1 id="calTitle">{{ date_label }}</h1>
@@ -87,7 +87,7 @@
                         </div>
                     </div>
                 </div>
-                <aside class="term-pane" id="contextPane" aria-label="Year and diary">
+                <aside class="term-pane" id="contextPane" aria-label="Year, diary and search">
                     <!-- Same header as the day panel's (day.js dayHeader): what it
                          shows on the left, then ×. Year or diary is switched in
                          the bottom bar, the one place for it. -->
@@ -100,6 +100,10 @@
                     </div>
                     <div class="pane-body" id="diaryView">
                         <div class="diary-content" id="diaryContent"></div>
+                    </div>
+                    <div class="pane-body" id="searchView">
+                        <label class="search-box"><span class="search-prompt" aria-hidden="true">/</span><input type="search" class="input" id="searchInput" placeholder="dinner with Sam last month" aria-label="Search your diary" autocomplete="off" enterkeyhint="search"></label>
+                        <div id="searchResults"></div>
                     </div>
                 </aside>
             </div>
@@ -116,113 +120,35 @@
         <div id="sidebarContent"></div>
     </div>
     <main id="statsView">
-        <div class="st-wrap">
-            <header class="st-header">
-                <h1>Your year in moods</h1>
-                <div class="st-range-row">
-                    <div class="st-range" id="range"></div>
-                    <select class="input st-range-select" id="statsRange" aria-label="Which period">
-                        <option value="">Last 12 months</option>
-                    </select>
-                </div>
+        <section class="term">
+            <header class="term-bar st-bar">
+                <button type="button" class="drawer-step" data-stats-step="-1" aria-label="Earlier">‹</button>
+                <h1 id="statsTitle">Last 12 months</h1>
+                <button type="button" class="drawer-step" data-stats-step="1" aria-label="Later">›</button>
             </header>
-
-            <div class="st-status" id="statsStatus" role="status" hidden></div>
-            <section class="st-tiles" id="tiles"></section>
-
-            <section class="st-card">
-                <h2>Mood calendar</h2>
-                <p class="hint">Every logged day, coloured by mood. Tap a day to open it.</p>
-                <div class="st-hm-scroll">
-                    <div class="st-hm-months" id="hmMonths"></div>
-                    <div class="st-hm-body">
-                        <div class="st-hm-dows"><span>Mon</span><span></span><span>Wed</span><span></span><span>Fri</span><span></span><span>Sun</span></div>
-                        <div class="st-hm-grid" id="hmGrid"></div>
-                    </div>
+            <div class="term-main">
+                <div class="st-status" id="statsStatus" role="status" hidden></div>
+                <div id="statsBody">
+                    <p class="st-sum" id="statsSum"></p>
+                    <div class="st-scroll" id="statsScroll"><div class="st-days" id="statsDays"></div></div>
+                    <div class="st-legend" id="statsLegend"></div>
+                    <section>
+                        <h2 class="st-head">Mood<span class="diary-rule"></span><span class="st-toggles" id="trendWin">
+                            <button type="button" class="tmux-toggle" data-win="1" aria-pressed="false">day</button>
+                            <button type="button" class="tmux-toggle active" data-win="7" aria-pressed="true">week</button>
+                            <button type="button" class="tmux-toggle" data-win="28" aria-pressed="false">month</button>
+                        </span></h2>
+                        <div id="trend"></div>
+                    </section>
+                    <section>
+                        <h2 class="st-head">Weekdays<span class="diary-rule"></span><span class="st-note">average of 5</span></h2>
+                        <div id="weekdays"></div>
+                    </section>
+                    <div class="st-with" id="moodWith"></div>
                 </div>
-                <div class="st-legend" id="legend"></div>
-            </section>
-
-            <section class="st-card">
-                <div class="st-mix-header">
-                    <h2>Mood over time</h2>
-                    <div class="st-toggle" id="trendWin" role="tablist">
-                        <button class="st-tab" data-win="1"  role="tab">Actual</button>
-                        <button class="st-tab active" data-win="7"  role="tab">7d</button>
-                        <button class="st-tab" data-win="28" role="tab">28d</button>
-                    </div>
-                </div>
-                <p class="hint">Daily mood score</p>
-                <div id="trend"></div>
-            </section>
-
-            <section class="st-card">
-                <h2>Mood with…</h2>
-                <p class="hint" id="moodWithHint">Average mood on days with each person or place, against your overall average.</p>
-                <div class="st-with" id="moodWith"></div>
-            </section>
-
-            <div class="st-2col">
-                <section class="st-card">
-                    <div class="st-mix-header">
-                        <h2>Mood mix</h2>
-                        <div class="st-toggle" id="mixToggle" role="tablist">
-                            <button class="st-tab active" data-view="month" role="tab">Month</button>
-                            <button class="st-tab" data-view="weekday" role="tab">Weekday</button>
-                        </div>
-                    </div>
-                    <p class="hint">How your mood composition shifted</p>
-                    <div class="st-stack" id="mixStack"></div>
-                    <div class="st-stack-labels" id="mixLabels"></div>
-                    <div class="st-detail" id="mixDetail" aria-live="polite"></div>
-                </section>
-                <section class="st-card">
-                    <div class="st-mix-header">
-                        <h2>Days with entries</h2>
-                    </div>
-                    <p class="hint">Days each month you wrote something</p>
-                    <div class="st-ev" id="ev"></div>
-                    <div class="st-ev-labels" id="evLabels"></div>
-                    <div class="st-detail" id="evDetail" aria-live="polite"></div>
-                </section>
+                <a class="link-btn st-export" href="{{ url_for('export.export_all') }}" download>Download the whole diary (.zip)</a>
             </div>
-
-            <footer class="st-footer">
-                <a class="link-btn" href="{{ url_for('export.export_all') }}" download>
-                    <i class="fas fa-download" aria-hidden="true"></i> Download your whole diary (.zip)</a>
-                <span class="st-footer-note">Every entry, mood and attachment, as JSON, a Markdown diary and the original files.</span>
-            </footer>
-        </div>
-    </main>
-
-    <main id="searchView">
-        <div class="st-wrap">
-            <header class="st-header">
-                <h1>Search</h1>
-            </header>
-            <div class="search-controls">
-                <div class="search-row">
-                    <input class="input" type="search" id="searchInput" placeholder="Search your diary…" aria-label="Search your diary" autocomplete="off">
-                    <button type="button" class="btn btn-secondary filters-btn" id="filtersBtn" aria-expanded="false" aria-controls="searchFilters">
-                        Filters<span class="filters-count" id="filtersCount" hidden></span>
-                    </button>
-                </div>
-                <div class="search-filters" id="searchFilters">
-                    <label class="filter-field"><span>From</span><input class="input" type="date" id="searchFrom"></label>
-                    <label class="filter-field"><span>To</span><input class="input" type="date" id="searchTo"></label>
-                    <select class="input" id="searchMood" aria-label="Mood">
-                        <option value="">Any mood</option>
-                        {% for m in moods %}<option value="{{ m.key }}">{{ m.name }}</option>{% endfor %}
-                    </select>
-                    <input class="input" type="text" id="searchWho" placeholder="Who" aria-label="Who" autocomplete="off">
-                    <input class="input" type="text" id="searchWhere" placeholder="Where" aria-label="Where" autocomplete="off">
-                </div>
-            </div>
-            <div class="search-interpreted" id="searchInterpreted" style="display:none"></div>
-            <div class="search-results" id="searchResults">
-                <div class="search-hint">Search every entry by meaning or words, e.g. “dinner with Sam last month”.</div>
-            </div>
-        </div>
+        </section>
     </main>
 
     <!-- One bar for the whole app, tmux-style: the calendar's windows, the
@@ -230,14 +156,14 @@
     <footer class="tmux" id="tmux">
         <nav class="tmux-windows" aria-label="Views">
             <button type="button" class="tmux-win" data-view="calendar" title="Calendar (m)">calendar</button>
-            <!-- The month's two drawers: toggles that belong to it, not views. -->
+            <!-- The month's drawers: toggles that belong to it, not views. -->
             <span class="tmux-toggles">
                 <button type="button" class="tmux-win tmux-toggle" data-pane="year" aria-pressed="false" title="Year (y)">year</button>
                 <button type="button" class="tmux-win tmux-toggle" data-pane="diary" aria-pressed="false" title="Diary (d)">diary</button>
+                <button type="button" class="tmux-win tmux-toggle" data-pane="search" aria-pressed="false" title="Search (/)">search</button>
             </span>
             <span class="tmux-sep" aria-hidden="true">│</span>
             <button type="button" class="tmux-win" data-view="stats">stats</button>
-            <button type="button" class="tmux-win" data-view="search" title="Search (/)">search</button>
         </nav>
         <div class="status-line" id="statusLine" aria-live="polite"></div>
         <button type="button" class="tmux-win keys-btn" id="keysBtn" title="Keyboard shortcuts (?)" aria-label="Keyboard shortcuts">?</button>
@@ -267,7 +193,7 @@
                 <dt><kbd>n</kbd></dt><dd>New entry on the open day (or today)</dd>
                 <dt><kbd>1</kbd>–<kbd>5</kbd></dt><dd>Mood for the open day, Great → Rough</dd>
                 <dt><kbd>x</kbd></dt><dd>Toggle the marker on the open day</dd>
-                <dt><kbd>/</kbd></dt><dd>Search</dd>
+                <dt><kbd>/</kbd></dt><dd>Search beside the month</dd>
                 <dt><kbd>r</kbd></dt><dd>Try again, where something didn't load</dd>
                 <dt><kbd>Esc</kbd></dt><dd>Close (drafts are kept)</dd>
                 <dt><kbd>?</kbd></dt><dd>This list</dd>
@@ -301,6 +227,7 @@
     <script>window.APP_ROOT = "{{ request.script_root }}";</script>
     <script>
         window.INITIAL_VIEW = "{{ active_view|default('calendar') }}";
+        window.INITIAL_PANE = "{{ open_pane|default('') }}";
         window.PROXY_MODE = {{ 'true' if proxy_mode else 'false' }};
         window.SIGNED_IN = {{ 'true' if current_user.is_authenticated else 'false' }};
         window.SERVER_TODAY = "{{ '%04d-%02d-%02d' % (current_year, current_month, current_day) }}";

@@ -161,8 +161,8 @@ document.addEventListener('DOMContentLoaded', () => {
     });
 });
 
-/** The bottom bar's year / diary toggles open the context pane beside the
- *  month. Switching views (calendar / stats / search) is shell.js's job. */
+/** The bottom bar's year / diary / search toggles open the context pane beside
+ *  the month. Switching views (calendar / stats) is shell.js's job. */
 function setupTmux() {
     document.querySelectorAll('.tmux-win[data-pane]').forEach((b) => {
         b.addEventListener('click', () => {
@@ -175,9 +175,9 @@ function setupTmux() {
     updateTmux();
 }
 
-/* ---- the context pane: closed, or showing the year or the diary ---- */
+/* ---- the context pane: closed, or showing the year, the diary or search ---- */
 
-/** Which tab the pane shows ('year' / 'diary'), or '' when closed. */
+/** Which tab the pane shows ('year' / 'diary' / 'search'), or '' when closed. */
 const paneTab = () => document.getElementById('termWindow').dataset.pane || '';
 const isPaneOpen = (tab) => paneTab() === tab;
 
@@ -189,12 +189,17 @@ function openPane(tab) {
     win.classList.add('pane-open');
     document.getElementById('yearView').hidden = tab !== 'year';
     document.getElementById('diaryView').hidden = tab !== 'diary';
+    document.getElementById('searchView').hidden = tab !== 'search';
     if (tab === 'year') {
         loadYearView(viewState.year);
         document.getElementById('yearView').scrollTop = 0;   // January first
-    } else {
+    } else if (tab === 'diary') {
         loadMonthEvents();
+    } else {
+        renderPaneTitle();
+        document.getElementById('searchInput').focus();
     }
+    markMatches();   // search.js
     updateTmux();
 }
 
@@ -202,6 +207,7 @@ function closePane() {
     const win = document.getElementById('termWindow');
     delete win.dataset.pane;
     win.classList.remove('pane-open');
+    markMatches();
     updateTmux();
 }
 
@@ -211,11 +217,13 @@ function togglePane(tab) {
     else openPane(tab);
 }
 
-/** The pane's own title: ‹ 2026 › for the year, the month for the diary. */
+/** The pane's own title: ‹ 2026 › for the year, the month for the diary, or Search. */
 function renderPaneTitle() {
     const title = document.getElementById('paneTitle');
     if (isPaneOpen('year')) {
         title.innerHTML = `<button type="button" class="drawer-step" data-nav="prev" aria-label="Previous year">‹</button><span class="pane-year">${viewState.year}</span><button type="button" class="drawer-step" data-nav="next" aria-label="Next year">›</button>`;
+    } else if (isPaneOpen('search')) {
+        title.innerHTML = '<span class="pane-month">Search</span>';
     } else if (isPaneOpen('diary')) {
         title.innerHTML = `<span class="pane-month">${MONTH_ABBR[viewState.month - 1]} ${viewState.year}</span>`;
     } else {
@@ -282,8 +290,8 @@ function setupGlobalEventListeners() {
         // The Year / Diary drawer closes the same way, but stays while you open
         // days on the month or work in the day panel.
         const keepsPane = t.closest(
-            // (clicks on the Stats / Search pages don't count: it's hidden there)
-            '#contextPane, #sidebar, #colorPicker, .day, .eye-icon, .tmux, #statsView, #searchView, #confirmModal, #toasts, #actionSheet, #viewer, #keysModal'
+            // (clicks on the Stats page don't count: it's hidden there)
+            '#contextPane, #sidebar, #colorPicker, .day, .eye-icon, .tmux, #statsView, #confirmModal, #toasts, #actionSheet, #viewer, #keysModal'
         );
         if (!keepsPane && paneTab()) closePane();
         if (!keepsPanel && sidebar.classList.contains('active')) {
@@ -422,8 +430,8 @@ function handleKeyPress(event) {
     if (event.key === '?') { keysSheet.hidden = !keysSheet.hidden; event.preventDefault(); return; }
     if (event.key === '/') {
         event.preventDefault();
-        document.querySelector('.tmux-win[data-view="search"]')?.click();
-        document.getElementById('searchInput').focus();
+        document.querySelector('.tmux-win[data-view="calendar"]')?.click();
+        openPane('search');
         return;
     }
     if (event.key === 'm') {
@@ -434,7 +442,11 @@ function handleKeyPress(event) {
         const retry = [...document.querySelectorAll('.retry-btn')].find((b) => b.offsetParent);
         if (retry) { retry.click(); return; }
     }
-    if (!document.body.classList.contains('view-calendar')) return;
+    if (document.body.classList.contains('view-stats')) {
+        const step = { h: -1, ArrowLeft: -1, l: 1, ArrowRight: 1 }[event.key];
+        if (step) document.querySelector(`[data-stats-step="${step}"]`).click();
+        return;
+    }
 
     const panelOpen = document.getElementById('sidebar').classList.contains('active') && currentOpenDay != null;
     const moods = window.MOODS || [];
@@ -621,6 +633,16 @@ async function handleLogin(event) {
 }
 
 
+/** A day's heading in the drawers: "Thu 1 Oct ──────── good ──". */
+function dayHead(attrs, date, mood, marked = false) {
+    return `<button type="button" class="diary-day-head" ${attrs} title="Open this day">
+        <span class="diary-date">${escapeHtml(date)}</span>
+        <span class="diary-rule" aria-hidden="true"></span>
+        ${mood ? `<span class="diary-mood" style="--mood: ${mood.color}"><span class="mood-dot" aria-hidden="true"></span>${escapeHtml(mood.name)}</span>` : ''}
+        ${marked ? '<span class="diary-marker" aria-hidden="true"></span>' : ''}
+    </button>`;
+}
+
 /** The Diary: one month to read back, day by day, with each day's mood,
  *  marker, entries (with their moments) and attachments. Days that only have
  *  a mood are listed too. */
@@ -718,12 +740,7 @@ async function loadMonthEvents() {
         }).join('');
         return `
             <section class="diary-day">
-                <button type="button" class="diary-day-head" data-day="${day}" title="Open this day">
-                    <span class="diary-date">${escapeHtml(formatDayShort(date))}</span>
-                    <span class="diary-rule" aria-hidden="true"></span>
-                    ${color ? `<span class="diary-mood" style="--mood: ${color}"><span class="mood-dot" aria-hidden="true"></span>${escapeHtml(moodName(color))}</span>` : ''}
-                    ${markers.has(day) ? '<span class="diary-marker" aria-hidden="true"></span>' : ''}
-                </button>
+                ${dayHead(`data-day="${day}"`, formatDayShort(date), color && { color, name: moodName(color) }, markers.has(day))}
                 ${notes[day] ? `<div class="diary-day-note">${detail('notes', notes[day], 'diary-event-notes')}</div>` : ''}
                 ${entries ? `<div class="diary-events">${entries}</div>` : ''}
                 ${fileTiles ? `<div class="diary-files">${fileTiles}</div>` : ''}
@@ -789,6 +806,7 @@ async function loadYearView(year, { keepScroll = false } = {}) {
 /** After the month changes, bring the open pane along. */
 function syncPane() {
     renderPaneTitle();
+    markMatches();
     if (isPaneOpen('diary')) loadMonthEvents();
     if (isPaneOpen('year') && yearShown !== viewState.year) loadYearView(viewState.year);
 }

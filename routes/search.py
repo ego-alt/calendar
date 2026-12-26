@@ -49,13 +49,12 @@ def _known_people(user_id):
 
 @search_blueprint.route("")
 def search_page():
-    # Deep-link / refresh entry: render the calendar shell with the Search view
-    # pre-selected (the shell swaps views client-side from there — no reload).
+    # Deep link: the calendar with its Search drawer open.
     if not current_user.is_authenticated:
         return redirect(url_for("index_routes.index"))
     from .index import build_index_context
 
-    return render_template("index.html", **build_index_context(), active_view="search")
+    return render_template("index.html", **build_index_context(), active_view="calendar", open_pane="search")
 
 
 @search_blueprint.route("/data", methods=["GET"])

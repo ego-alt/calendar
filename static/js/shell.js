@@ -1,9 +1,9 @@
-/* App-shell controller: the bottom bar swaps between the Calendar, Stats and
-   Search views in-page (no full reload), keeps /stats and /search as real URLs
-   via the History API, and lazy-loads the Stats data the first time it's opened. */
+/* App-shell controller: the bottom bar swaps between the Calendar and Stats
+   in-page (no full reload), keeps /stats as a real URL via the History API, and lazy-loads the Stats data the first time it's opened. */
 (function () {
     const bar = document.getElementById("tmux");
     if (!bar) return;
+    const byId = (id) => document.getElementById(id);
     const tabs = Array.from(bar.querySelectorAll(".tmux-win[data-view]"));
     let statsLoaded = false;
     let statsLoading = null;
@@ -11,9 +11,21 @@
     /** Load (or reload) Stats. Anything that changes moods, markers or
      *  entries sets window.statsStale, so the next open shows fresh numbers. */
     let statsYear = null;   // null = last 12 months
+    let statsYears = [];    // the years with something logged, newest first
+    const periods = () => [null, ...statsYears];
+    function renderStatsTitle() {
+        byId("statsTitle").textContent = statsYear || "Last 12 months";
+        const at = periods().indexOf(statsYear);
+        document.querySelector('[data-stats-step="-1"]').disabled = at >= periods().length - 1;
+        document.querySelector('[data-stats-step="1"]').disabled = at <= 0;
+    }
+    document.querySelectorAll("[data-stats-step]").forEach((b) => b.addEventListener("click", () => {
+        loadStats({ year: periods()[periods().indexOf(statsYear) - Number(b.dataset.statsStep)] });
+    }));
     function loadStats({ year } = {}) {
         const changingRange = year !== undefined && year !== statsYear;
         if (changingRange) statsYear = year;
+        renderStatsTitle();
         if (statsLoaded && !window.statsStale && !changingRange) return Promise.resolve();
         if (statsLoading) return statsLoading;
         const view = document.getElementById("statsView");
@@ -25,7 +37,10 @@
             try {
                 const res = await fetch(appUrl("/stats/data" + (statsYear ? `?year=${statsYear}` : "")));
                 if (!res.ok) throw new Error(`stats ${res.status}`);
-                window.renderStats(await res.json());
+                const data = await res.json();
+                statsYears = data.years;
+                window.renderStats(data);
+                renderStatsTitle();
                 statsLoaded = true;
                 status.hidden = true;
             } catch (e) {
@@ -45,23 +60,22 @@
         return statsLoading;
     }
 
-    const PATHS = { calendar: "/", stats: "/stats", search: "/search" };
+    const PATHS = { calendar: "/", stats: "/stats" };
 
     let current = null;
     function setView(view, { push = true } = {}) {
         if (view === current) return;
         current = view;
         // The day panel floats over the page, so it closes on leaving. The
-        // context pane (year / diary) stays as it was for coming back.
+        // context pane (year / diary / search) stays as it was for coming back.
         document.getElementById("sidebar")?.classList.remove("active");
         document.body.classList.toggle("view-calendar", view === "calendar");
         document.body.classList.toggle("view-stats", view === "stats");
-        document.body.classList.toggle("view-search", view === "search");
-        // month / stats / search light up here; the year and diary toggles are
+        // month / stats light up here; the drawers' toggles are
         // lit by updateTmux.
         tabs.forEach((t) => t.classList.toggle("active", t.dataset.view === view));
         window.updateTmux?.();
-        if (view === "stats") loadStats();
+        if (view === "stats") { fitStats(); loadStats(); }
         if (push) {
             // A panel's history entry, if one was open, becomes the view's.
             if (layerDepth) { history.replaceState({ view }, "", appUrl(PATHS[view] || "/")); layerDepth = 0; }
@@ -73,7 +87,6 @@
     // On a phone (and in the browser) back closes the open panel or sheet, top
     // one first, before it changes view. History keeps one entry per open
     // layer above the view's own, put back in line after every tap or key.
-    const byId = (id) => document.getElementById(id);
     const layers = [   // topmost first: [is it open?, close it]
         [() => !byId("confirmModal").hidden, () => byId("confirmCancel").click()],
         [() => !byId("keysModal").hidden, () => { byId("keysModal").hidden = true; }],
@@ -98,13 +111,15 @@
     }));
     window.loadStats = loadStats;
 
-    // A heatmap cell opens that day on the calendar.
-    window.openDayFromStats = async (iso) => {
+    /** Opens a day from Stats or Search: the calendar goes to its month. */
+    window.openDay = async (iso) => {
         const [y, m, d] = iso.split("-").map(Number);
         setView("calendar");
-        viewState.year = y;
-        viewState.month = m;
-        await updateCalendarView();
+        if (viewState.year !== y || viewState.month !== m) {
+            viewState.year = y;
+            viewState.month = m;
+            await updateCalendarView();
+        }
         showSidebar(d);
     };
 
@@ -121,12 +136,15 @@
         let view = "calendar";
         if (e.state && e.state.view) view = e.state.view;
         else if (path.endsWith("/stats")) view = "stats";
-        else if (path.endsWith("/search")) view = "search";
         setView(view, { push: false });
     });
 
     // Initial view comes from the server (active_view); the URL already matches.
     setView(window.INITIAL_VIEW || "calendar", { push: false });
+    if (window.INITIAL_PANE) {
+        history.replaceState({ view: "calendar" }, "", appUrl("/"));
+        openPane(window.INITIAL_PANE);
+    }
 
     // Warm the Stats view in the background so opening it is instant.
     if (window.SIGNED_IN) (window.requestIdleCallback || ((f) => setTimeout(f, 1200)))(() => loadStats());

@@ -48,7 +48,8 @@ def test_search_data_requires_auth(client):
 def test_search_page_renders_for_authed(authed_client):
     html = authed_client.get("/search").get_data(as_text=True)
     assert 'id="searchView"' in html
-    assert 'INITIAL_VIEW = "search"' in html
+    assert 'INITIAL_PANE = "search"' in html
+    assert 'INITIAL_VIEW = "calendar"' in html
 
 
 def test_search_page_redirects_anon(client):

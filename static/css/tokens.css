@@ -41,7 +41,6 @@
     --color-bg-inset: rgba(29, 32, 33, 0.5);
     --color-bg-inset-soft: rgba(29, 32, 33, 0.3);
     --color-bg-overlay: rgba(29, 32, 33, 0.85);
-    --color-bg-overlay-strong: rgba(60, 56, 54, 0.95);
     --color-border: #504945;
     --color-border-soft: rgba(80, 73, 69, 0.5);
     --color-text-primary: #ebdbb2;
@@ -56,8 +55,6 @@
     --color-on-danger: #fbf1c7;   /* text on the red: Gruvbox fg0, the one light enough to read on it */
     --color-accent-soft: rgba(104, 157, 106, 0.15);   /* an outlined accent button's hover */
     --color-selection: rgba(104, 157, 106, 0.4);      /* selected text */
-    --color-match: rgba(250, 189, 47, 0.28);          /* a search match: Gruvbox yellow, soft */
-    --color-shadow: rgba(0, 0, 0, 0.25);
     --color-day-mark: rgba(235, 219, 178, 0.7);       /* the photo notch on a day */
     --color-day-mark-soft: rgba(235, 219, 178, 0.35); /* the folded corner's edge */
 

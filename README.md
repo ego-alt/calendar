@@ -12,8 +12,8 @@ A personal life log: how each day felt, what happened, and the receipts and tick
 - **Day panel** (left, tap a day): the day's mood, a note about the day (typed straight in, saved as you go), a private marker, entries with optional times, people, places and notes, moments inside an entry, and photos or PDFs. Half-written entries are kept as drafts.
 - **Less typing**: names you've used before are suggested with their usual place and people; each day of a trip offers a "Day #3" note; a moment dated outside its entry stretches the entry; photos join the day's entry when there's only one.
 - **Year / Diary drawer** (right, `y` / `d`): the year as a navigator, or the month on screen written out day by day.
-- **Stats**: streaks, mood over time and by weekday, and your mood with each person and place.
-- **Search** by meaning, words or filters ("dinner with Sam last month"), entirely on-device.
+- **Stats**: the year as mood tiles, streaks, mood over time and by weekday, and your mood with each person and place.
+- **Search** beside the month, by meaning, words, dates, people, places or moods ("dinner with Sam last month"), entirely on-device. Days that match are marked on it.
 - **Safe to use**: deletes go to a 30-day trash with Undo, and the whole diary exports as a zip (from the Stats page).
 - **Installable** on a phone, and days you've opened stay readable offline.
 - **Keyboard-first**: `?` lists every shortcut.

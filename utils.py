@@ -335,17 +335,16 @@ def get_stats_data(user_id: int, year: int | None = None) -> dict:
     server-side; stats.js renders it.
     """
     today = viewer_today()
+    slots = [(year, m) for m in range(1, 13)] if year else _trailing_months(today)
     if year:
         start, end = date(year, 1, 1), min(date(year, 12, 31), today)
     else:
-        end = today
-        start = end - timedelta(days=364)
-    grid_start = start - timedelta(days=start.weekday())  # back to Monday for the grid
+        start, end = date(*slots[0], 1), today
 
     logs = (
         DailyLog.query.filter(
             DailyLog.user_id == user_id,
-            DailyLog.date >= grid_start,
+            DailyLog.date >= start,
             DailyLog.date <= end,
         )
         .all()
@@ -354,16 +353,15 @@ def get_stats_data(user_id: int, year: int | None = None) -> dict:
         log.date: MOOD_BY_KEY[log.mood_key] for log in logs if log.mood_key
     }
 
-    # Heatmap cells: every day grid_start..end, coloured if logged.
+    # Every day of the period, coloured if logged.
     days = []
-    d = grid_start
+    d = start
     while d <= end:
         m = mood_by_date.get(d)
         days.append({"d": d.isoformat(), "c": m.color if m else None, "n": m.name if m else None})
         d += timedelta(days=1)
 
-    # Stats window is the trailing 365 days (exclude the pre-Monday grid padding).
-    window = {dt: m for dt, m in mood_by_date.items() if dt >= start}
+    window = mood_by_date
     logged_dates = set(window)
 
     def _mix(sample):  # [{color, name, count, share}] in palette order
@@ -420,7 +418,6 @@ def get_stats_data(user_id: int, year: int | None = None) -> dict:
 
     weekday = [_mix([m for dt, m in window.items() if dt.weekday() == wd]) for wd in range(7)]
 
-    slots = [(year, m) for m in range(1, 13)] if year else _trailing_months(today)
     slot_index = {s: i for i, s in enumerate(slots)}
     month_mix = [
         {
