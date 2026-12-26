@@ -59,7 +59,7 @@
 .st-tmark { fill: var(--color-danger); }
 .st-tlabel { font-size: var(--text-xs); fill: var(--color-text-muted); font-family: var(--font-mono); }
 
-.st-export { display: block; width: fit-content; margin: var(--space-8) auto var(--space-4); }
+.st-export { display: block; width: fit-content; margin: var(--space-8) 0 var(--space-4) calc(-1 * var(--space-1)); font-size: var(--text-xs); }
 @media (max-width: 640px) {
     .st-toggles button { min-height: 44px; margin: -12px 0; }
 }
