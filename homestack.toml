@@ -1,6 +1,6 @@
 # How the home stack runs this app (see the dashboard's docs/APPS.md).
 title = "Calendar"
-description = "Diary, moods and photos"
+description = "Retrospective daily log and mood tracker"
 icon = "icon.svg"
 accent = "#00d5be"
 port = 5002
