@@ -41,8 +41,9 @@
     function setView(view, { push = true } = {}) {
         if (view === current) return;
         current = view;
-        // The day panel floats over the page, so it closes on leaving. The
-        // context pane (year / diary / search) stays as it was for coming back.
+        // The floating overlays close on leaving, and the day panel with them.
+        // The context pane (year / diary / search) stays as it was for coming back.
+        floating.forEach(([isOpen, close]) => { if (isOpen()) close(); });
         document.getElementById("sidebar")?.classList.remove("active");
         document.body.classList.toggle("view-calendar", view === "calendar");
         document.body.classList.toggle("view-stats", view === "stats");
@@ -62,11 +63,14 @@
     // On a phone (and in the browser) back closes the open panel or sheet, top
     // one first, before it changes view. History keeps one entry per open
     // layer above the view's own, put back in line after every tap or key.
-    const layers = [   // topmost first: [is it open?, close it]
+    const floating = [   // topmost first: [is it open?, close it]
         [() => !byId("confirmModal").hidden, () => byId("confirmCancel").click()],
         [() => !byId("keysModal").hidden, () => { byId("keysModal").hidden = true; }],
         [() => byId("viewer").classList.contains("open"), () => closeViewer()],
         [() => byId("actionSheet").classList.contains("open"), () => closeActionSheet()],
+    ];
+    const layers = [
+        ...floating,
         [() => byId("sidebar").classList.contains("active"), () => closeDayPanel()],
         [() => byId("termWindow").classList.contains("pane-open"), () => closePane()],
     ];
