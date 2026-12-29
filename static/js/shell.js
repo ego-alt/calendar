@@ -41,10 +41,8 @@
     function setView(view, { push = true } = {}) {
         if (view === current) return;
         current = view;
-        // The floating overlays close on leaving, and the day panel with them.
-        // The context pane (year / diary / search) stays as it was for coming back.
-        floating.forEach(([isOpen, close]) => { if (isOpen()) close(); });
-        document.getElementById("sidebar")?.classList.remove("active");
+        // Leaving a view closes everything open over it: a view comes back as itself.
+        layers.forEach(([isOpen, close]) => { if (isOpen()) close(); });
         document.body.classList.toggle("view-calendar", view === "calendar");
         document.body.classList.toggle("view-stats", view === "stats");
         // month / stats light up here; the drawers' toggles are
@@ -63,14 +61,11 @@
     // On a phone (and in the browser) back closes the open panel or sheet, top
     // one first, before it changes view. History keeps one entry per open
     // layer above the view's own, put back in line after every tap or key.
-    const floating = [   // topmost first: [is it open?, close it]
+    const layers = [   // topmost first: [is it open?, close it]
         [() => !byId("confirmModal").hidden, () => byId("confirmCancel").click()],
         [() => !byId("keysModal").hidden, () => { byId("keysModal").hidden = true; }],
         [() => byId("viewer").classList.contains("open"), () => closeViewer()],
         [() => byId("actionSheet").classList.contains("open"), () => closeActionSheet()],
-    ];
-    const layers = [
-        ...floating,
         [() => byId("sidebar").classList.contains("active"), () => closeDayPanel()],
         [() => byId("termWindow").classList.contains("pane-open"), () => closePane()],
     ];
