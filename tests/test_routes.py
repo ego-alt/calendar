@@ -354,7 +354,6 @@ def test_clearing_mood_keeps_a_day_with_only_deleted_attachments(authed_client, 
 
 def test_streak_counts_from_yesterday_until_today_is_logged(authed_client):
     from datetime import date, timedelta
-    # "Today" is the server's (UTC without the tz cookie), not the machine's.
     today = date.fromisoformat(authed_client.get("/stats/data").json["range_end"])
     for back in (1, 2, 3):
         d = today - timedelta(days=back)
