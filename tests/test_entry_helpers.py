@@ -44,7 +44,9 @@ def test_receipts_scanned_first_join_the_entry_written_later(authed_client):
 # ---------- moments outside their entry ----------
 
 def test_moment_on_the_next_day_stretches_an_all_day_entry(authed_client):
-    eid = _entry(authed_client, name="Daily log", start_date="2026-05-25", start_time="", end_date="2026-05-25", end_time="")
+    eid = _entry(
+        authed_client, name="Daily log", start_date="2026-05-25", start_time="", end_date="2026-05-25", end_time=""
+    )
     r = authed_client.post(f"/events/{eid}/subevents", json={
         "name": "A&E visit", "start_date": "2026-05-26", "start_time": "19:00",
         "end_date": "2026-05-26", "end_time": "21:30"})
@@ -93,7 +95,11 @@ def test_suggestions_carry_the_usual_place_and_people(authed_client):
         _entry(authed_client, name="Hangout", where=where, start_date=f"2026-04-{day}", end_date=f"2026-04-{day}")
     _entry(authed_client, name="Once", start_date="2026-04-03", end_date="2026-04-03")
     got = {s["name"]: s for s in authed_client.get("/events/suggestions").get_json()["suggestions"]}
-    assert set(got) == {"Bouldering", "Hangout"}                       # used once: not offered
-    assert (got["Bouldering"]["where"], got["Bouldering"]["with_who"], got["Bouldering"]["count"]) == ("Bethwall", "Alex", 3)
+    assert set(got) == {"Bouldering", "Hangout"}  # used once: not offered
+    assert (got["Bouldering"]["where"], got["Bouldering"]["with_who"], got["Bouldering"]["count"]) == (
+        "Bethwall",
+        "Alex",
+        3,
+    )
     assert got["Hangout"]["where"] == ""                                  # no usual place
     assert list(got) == ["Bouldering", "Hangout"]                         # most used first

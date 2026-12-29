@@ -124,7 +124,9 @@ def create_app(config=None):
             note = step["note"].replace("\n", " ")
             print(f"{step['day']}  note: {note[:70]}{'…' if len(note) > 70 else ''}")
             for s in step["moments"]:
-                print(f"            + entry: {s.name} ({s.start_time:%d %b %H:%M}–{(s.end_time or s.start_time):%H:%M})")
+                print(
+                    f"            + entry: {s.name} ({s.start_time:%d %b %H:%M}–{(s.end_time or s.start_time):%H:%M})"
+                )
             if step["photos"]:
                 print(f"            {len(step['photos'])} photo(s) go back to the day")
         for e, why in skipped:

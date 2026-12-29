@@ -159,7 +159,9 @@ def _embed_or_none(document, what):
     try:
         return embed_texts([document])[0]
     except Exception:
-        current_app.logger.warning("Search by meaning unavailable; %s is searchable by its words only", what, exc_info=True)
+        current_app.logger.warning(
+            "Search by meaning unavailable; %s is searchable by its words only", what, exc_info=True
+        )
         return None
 
 

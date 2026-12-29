@@ -18,7 +18,13 @@ def _sizes(css):
 
 
 def test_font_sizes_come_from_tokens():
-    raw = [f"{p.name}: {v}" for p in sorted(CSS.glob("*.css")) if p.name != "tokens.css" for v in _sizes(p.read_text()) if not re.fullmatch(SIZE, v)]
+    raw = [
+        f"{p.name}: {v}"
+        for p in sorted(CSS.glob("*.css"))
+        if p.name != "tokens.css"
+        for v in _sizes(p.read_text())
+        if not re.fullmatch(SIZE, v)
+    ]
     assert not raw, "use a --text-* token from tokens.css:\n" + "\n".join(raw)
 
 

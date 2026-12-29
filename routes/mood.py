@@ -81,7 +81,9 @@ def update_note():
     if "base" not in data:
         return jsonify({"status": "error", "message": "Reload the page, then save your note again."}), 400
     if ((data["base"] or "").strip() or None) != previous:
-        return jsonify({"status": "conflict", "message": "This note was changed on another device.", "current": previous or ""}), 409
+        return jsonify(
+            {"status": "conflict", "message": "This note was changed on another device.", "current": previous or ""}
+        ), 409
     if daily_log is None:
         if note is None:
             return jsonify({"status": "success", "previous": None})

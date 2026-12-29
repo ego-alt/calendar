@@ -527,5 +527,8 @@ def test_the_days_only_entry_takes_only_the_receipts_its_time_holds(authed_clien
     authed_client.post("/events/", json={"name": "Coffee", "start_date": "2026-05-12", "start_time": "11:00",
                                          "end_date": "2026-05-12", "end_time": "12:00"})
     data = {"year": 2026, "month": 5, "day": 12, "time": "12:44", "file": (BytesIO(_png()), "r.png", "image/png")}
-    assert authed_client.post("/attachments", data=data, content_type="multipart/form-data").json["attachment"]["event_id"] is None
+    assert (
+        authed_client.post("/attachments", data=data, content_type="multipart/form-data").json["attachment"]["event_id"]
+        is None
+    )
     assert _upload(authed_client, 2026, 5, 12).json["attachment"]["event_id"] is None      # no time: stays on the day
