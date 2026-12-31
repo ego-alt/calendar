@@ -1,58 +1,32 @@
 # Calendar
 
-A personal life log: how each day felt, what happened, and the receipts and tickets that go with it. A mood mosaic in a gruvbox terminal logbook.
+A personal life log: how each day felt, what happened, and the receipts that go with it. A mood mosaic in a gruvbox terminal logbook.
 
 ![Calendar](images/calendar-2026-10.png)
 
 ![On a phone: month, day, year, diary, stats and search](images/calendar-phone-2026-10.png)
 
-## Features
+## What it does
 
-- **The month** is the centrepiece. Each day is a tile tinted by its mood; its corner folds further the more you wrote, a notch marks a photo or ticket, and a caret marks today.
-- **Day panel** (left, tap a day): the day's mood, a note about the day (typed straight in, saved as you go), a private marker, entries with optional times, people, places and notes, moments inside an entry, and photos or PDFs. Half-written entries are kept as drafts.
-- **Less typing**: names you've used before are suggested with their usual place and people; each day of a trip offers a "Day #3" note; a moment dated outside its entry stretches the entry; photos join the day's entry when there's only one.
-- **Year / Diary drawer** (right, `y` / `d`): the year as a navigator, or the month on screen written out day by day.
-- **Stats**: the year as mood tiles, mood over time and by weekday, and your mood with each person and place.
-- **Search** beside the month, by meaning, words, dates, people, places or moods ("dinner with Sam last month"), entirely on-device. Days that match are marked on it.
-- **Safe to use**: deletes go to a 30-day trash with Undo, and the whole diary exports as a zip (from the Stats page).
-- **Installable** on a phone, and days you've opened stay readable offline.
-- **Keyboard-first**: `?` lists every shortcut.
+- **The month**: each day a tile tinted by its mood, its corner folded by how much you wrote, a notch for a photo.
+- **The day** (tap one): mood, a note, a private marker, entries with times, people, places and moments, and photos or PDFs. Drafts are kept; names you've used are suggested.
+- **Year and Diary** drawers (`y`, `d`), **Stats** (mood over time, by weekday, person and place), and on-device **search** by meaning, words, dates, people, places or moods.
+- Deletes wait 30 days in the trash; the whole diary exports as a zip from Stats. Installable, offline for days you've opened. `?` lists the shortcuts.
 
 ## Run it
 
 ```bash
 uv sync
 uv run flask --app app:create_app db upgrade
-uv run flask --app app:create_app run --port 8001   # http://127.0.0.1:8001
+uv run flask --app app:create_app run --port 8001
 ```
 
-On an Intel Mac `uv sync` fails: the locked `onnxruntime` (used by search) has no wheel for it. Use another machine, or a separate environment with `onnxruntime<1.20`.
+On an Intel Mac `uv sync` fails: the locked `onnxruntime` has no wheel for it.
 
-Tests and lint: `uv run pytest` and `uvx ruff@0.9.7 check .`
+Tests: `uv run pytest` and `uvx ruff@0.9.7 check .` Commands, each as `uv run flask --app app:create_app <command>`: `reindex` (search), `purge-deleted`, `db migrate -m "…"` after editing `models.py`. Search settings: `SEARCH_DENSE_MIN_SCORE` (default `0.6`), `FASTEMBED_CACHE_PATH`.
 
-## Home stack
+Served at `/calendar/` behind the [dashboard](../dashboard)'s nginx (`AUTH_PROXY_HEADER=X-Forwarded-User`, `APPLICATION_ROOT=/calendar`; leave both unset to run alone). Commits to `master` that pass CI deploy to the Pi. The database is `instance/events.db`; migrations run when the container starts.
 
-Served at `/calendar/` behind the [dashboard](../dashboard)'s nginx, which signs people in and passes the user on. Set:
+## Receipts from Capture
 
-```bash
-AUTH_PROXY_HEADER=X-Forwarded-User
-APPLICATION_ROOT=/calendar
-```
-
-Leave both unset for standalone development. Accounts are created on first visit.
-
-Commits merged to `master` that pass CI deploy to the Pi on their own (see the dashboard README). The database is `instance/events.db`; the container applies migrations when it starts.
-
-## Commands
-
-```bash
-uv run flask --app app:create_app reindex         # rebuild the search index
-uv run flask --app app:create_app purge-deleted   # empty the trash (> 30 days)
-uv run flask --app app:create_app db migrate -m "what changed"   # after editing models.py
-```
-
-Search settings (optional): `SEARCH_DENSE_MIN_SCORE` (default `0.6`; lower for more matches) and `FASTEMBED_CACHE_PATH` (where the embedding model lives; the Docker image bakes it in).
-
-## For other apps
-
-The phone scanner app posts receipts to `POST /attachments` (`file`, `year`, `month`, `day`, and `time`, the time it read on the receipt, as `HHmm`, when it found one): images and PDFs up to 10 MB, HEIC converted to JPEG. A receipt with a time goes to the timed entry that time falls in (give or take 15 minutes; an entry without an end counts as two hours): a 12:44 receipt isn't an 11–12 entry's. Anything else, and every receipt without a time, stays on its day; link it in the viewer if you like. Receipts already there join an entry when it's written or its time changes.
+`POST /attachments` takes `file` (image or PDF, up to 10 MB; HEIC becomes JPEG), `year`, `month`, `day`, and optionally `time` as `HHmm`. A receipt with a time joins the timed entry it falls in (±15 minutes; an entry without an end counts as two hours); anything else stays on its day. Receipts already there join an entry when it's written or its time changes.
