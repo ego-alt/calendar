@@ -2,6 +2,7 @@
 // the calendar's own tiles, then what the moods add up to. Called by shell.js.
 let statsShown = null;
 let trendDays = 7;
+let drawnNarrow = null;
 
 function renderStats(data) {
     statsShown = data;
@@ -19,13 +20,22 @@ function renderStats(data) {
         `<span class="diary-mood" style="--mood: ${m.color}"><span class="mood-dot" aria-hidden="true"></span>${escapeHtml(m.name)}</span>`).join("");
     renderWeekdays(data);
     renderMoodWith(data.mood_with);
-    const weeks = $("statsScroll");
-    weeks.scrollLeft = weeks.scrollWidth;   // the latest in sight
+    showLatest();
     renderTrend();
 }
 
-/** A column for each week, Monday at the top, with the months along it. */
+function showLatest() {
+    const weeks = document.getElementById("statsScroll");
+    weeks.scrollLeft = weeks.scrollWidth;   // the latest in sight
+}
+
+const isNarrow = () => window.matchMedia("(max-width: 640px)").matches;
+
+/** A column for each week, Monday at the top, with the months along it;
+ *  on a phone, where the strip won't fit, the Year view's stacked mini-months. */
 function renderDays(days) {
+    drawnNarrow = isNarrow();
+    if (drawnNarrow) return renderMonths(days);
     const dates = days.map((d) => parseLocalDateTime(`${d.d} 00:00:00`));
     const lead = (dates[0].getDay() + 6) % 7;   // days of the first week before the period starts
     const column = (i) => Math.floor((i + lead) / 7) + 2;
@@ -35,6 +45,27 @@ function renderDays(days) {
     const tiles = days.map((d, i) => `<div class="st-tile" data-date="${d.d}" title="${formatDate(dates[i])} · ${d.n || "no mood"}"
         style="grid-area: ${(i + lead) % 7 + 2} / ${column(i)}${d.c ? `; background: ${d.c}` : ""}"></div>`);
     document.getElementById("statsDays").innerHTML = [...months, ...weekdays, ...tiles].join("");
+}
+
+/** The year as stacked mini-months, each labelled with its month and year. */
+function renderMonths(days) {
+    const months = [];
+    days.forEach((d) => {
+        const [year, month] = d.d.split("-").map(Number);
+        const last = months[months.length - 1];
+        if (last && last.year === year && last.month === month) last.days.push(d);
+        else months.push({ year, month, days: [d] });
+    });
+    const weekdays = ["M", "T", "W", "T", "F", "S", "S"].map((w) => `<div class="year-weekday">${w}</div>`).join("");
+    const blanks = '<div class="year-day year-prev-month"></div>';
+    const cell = (d) => `<div class="year-day" data-date="${d.d}" data-day="${Number(d.d.slice(8))}"
+        title="${formatDate(parseLocalDateTime(`${d.d} 00:00:00`))} · ${d.n || "no mood"}"
+        ${d.c ? `style="background: ${d.c}"` : ""}>${d.a ? '<span class="photo-notch" aria-hidden="true"></span>' : ""}${d.m ? '<span class="year-marker" aria-hidden="true"></span>' : ""}</div>`;
+    document.getElementById("statsDays").innerHTML = months.map((m) => `
+        <section class="year-month">
+            <div class="year-month-title">${new Date(m.year, m.month - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" })}</div>
+            <div class="year-month-grid">${weekdays}${blanks.repeat(blanksBefore(m.year, m.month))}${m.days.map(cell).join("")}</div>
+        </section>`).join("");
 }
 
 function renderTrend() {
@@ -160,9 +191,15 @@ document.getElementById("trendWin").addEventListener("click", (e) => {
     });
     renderTrend();
 });
-// The trend is drawn at its section's width.
+// The trend is drawn at its section's width; the days change format with it.
 let statsResizeTimer = null;
 window.addEventListener("resize", () => {
     clearTimeout(statsResizeTimer);
-    statsResizeTimer = setTimeout(renderTrend, 200);
+    statsResizeTimer = setTimeout(() => {
+        if (statsShown?.tiles.logged && drawnNarrow !== isNarrow()) {
+            renderDays(statsShown.days);
+            showLatest();
+        }
+        renderTrend();
+    }, 200);
 });

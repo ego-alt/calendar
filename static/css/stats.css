@@ -62,4 +62,9 @@
 .st-export { display: block; width: fit-content; margin: var(--space-8) 0 var(--space-4) calc(-1 * var(--space-1)); font-size: var(--text-xs); }
 @media (max-width: 640px) {
     .st-toggles button { min-height: 44px; margin: -12px 0; }
+    .st-scroll { overflow-x: visible; }
+    .st-days { display: block; width: auto; }
+    .st-days::before { display: none; }
+    .st-days .year-day { cursor: pointer; }
+    .st-days .year-day:hover { border-color: var(--color-text-muted); }
 }
