@@ -4,6 +4,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from flask import has_request_context, request
 from sqlalchemy import func
+from sqlalchemy.orm import selectinload
 
 from models import DailyLog, Event
 from moods import MOOD_BY_KEY, MOODS
@@ -217,7 +218,8 @@ def get_stats_data(user_id: int, year: int | None = None) -> dict:
         start, end = date(*slots[0], 1), today
 
     logs = (
-        DailyLog.query.filter(
+        DailyLog.query.options(selectinload(DailyLog.attachments))
+        .filter(
             DailyLog.user_id == user_id,
             DailyLog.date >= start,
             DailyLog.date <= end,
@@ -227,13 +229,21 @@ def get_stats_data(user_id: int, year: int | None = None) -> dict:
     mood_by_date = {
         log.date: MOOD_BY_KEY[log.mood_key] for log in logs if log.mood_key
     }
+    marked = {log.date for log in logs if log.has_marker}
+    pictured = {log.date for log in logs if log.attachments}
 
-    # Every day of the period, coloured if logged.
+    # Every day of the period, coloured if logged, with its marker and photo.
     days = []
     d = start
     while d <= end:
         m = mood_by_date.get(d)
-        days.append({"d": d.isoformat(), "c": m.color if m else None, "n": m.name if m else None})
+        days.append({
+            "d": d.isoformat(),
+            "c": m.color if m else None,
+            "n": m.name if m else None,
+            "marker": d in marked,
+            "photo": d in pictured,
+        })
         d += timedelta(days=1)
 
     window = mood_by_date
