@@ -67,16 +67,21 @@ function renderTrend() {
     const yAt = v => pad.top + h - ((v - 1) / 4) * h;
 
     // Runs of consecutive logged days; gaps break the line.
-    const segs = [];
-    let seg = [];
-    trend.forEach((d, i) => {
-        if (d.v == null) { if (seg.length) segs.push(seg); seg = []; }
-        else seg.push([xAt(i), yAt(d.v)]);
-    });
-    if (seg.length) segs.push(seg);
-    const pathD = segs.filter(s => s.length > 1).map(pts =>
+    const runs = (series) => {
+        const segs = [];
+        let seg = [];
+        series.forEach((d, i) => {
+            if (d.v == null) { if (seg.length) segs.push(seg); seg = []; }
+            else seg.push([xAt(i), yAt(d.v)]);
+        });
+        if (seg.length) segs.push(seg);
+        return segs;
+    };
+    const path = (segs) => segs.filter(s => s.length > 1).map(pts =>
         pts.map((p, j) => `${j === 0 ? "M" : "L"} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(" ")
     ).join(" ");
+    const segs = runs(trend);
+    const lastYear = runs(rolling(statsShown.trend_last_year ?? [], trendDays));
     // Lone logged days (gap on both sides) would be invisible as a line.
     const dots = segs.filter(s => s.length === 1).map(s =>
         `<circle cx="${s[0][0].toFixed(1)}" cy="${s[0][1].toFixed(1)}" r="1.8" class="st-tdot"/>`
@@ -112,7 +117,7 @@ function renderTrend() {
     ).join("");
 
     el.innerHTML = `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">
-        ${grids}<path d="${pathD}" class="st-tline"/>${dots}${marks}${xTicks}
+        ${grids}<path d="${path(lastYear)}" class="st-tline st-tlast"/><path d="${path(segs)}" class="st-tline"/>${dots}${marks}${xTicks}
     </svg>`;
 }
 

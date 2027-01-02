@@ -313,6 +313,8 @@ def get_stats_data(user_id: int, year: int | None = None) -> dict:
     ]
 
     trend = compute_trend(user_id, start, end)
+    last_start = start.replace(year=start.year - 1)   # a period starts on the 1st
+    trend_last_year = compute_trend(user_id, last_start, last_start + (end - start))
     scores = {dt: m.score for dt, m in window.items()}
 
     return {
@@ -332,6 +334,7 @@ def get_stats_data(user_id: int, year: int | None = None) -> dict:
         "weekday": weekday,
         "events_per_month": events_per_month,
         "trend": trend,
+        "trend_last_year": trend_last_year,
         "score_labels": [
             {"score": m.score, "name": m.name}
             for m in sorted(MOODS, key=lambda x: -x.score)

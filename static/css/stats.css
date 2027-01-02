@@ -57,6 +57,7 @@
 
 .st-tgrid { stroke: var(--color-border-soft); stroke-width: 1; }
 .st-tline { stroke: var(--color-accent); stroke-width: 1.5; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+.st-tlast { stroke: var(--color-text-muted); stroke-width: 1; stroke-dasharray: 3 3; stroke-linecap: butt; opacity: 0.6; }   /* the same days a year earlier */
 .st-tdot { fill: var(--color-accent); }
 .st-tmark { fill: var(--color-danger); }
 .st-tlabel { font-size: var(--text-xs); fill: var(--color-text-muted); font-family: var(--font-mono); }

@@ -451,6 +451,14 @@ def test_stats_for_a_past_year(authed_client):
     assert 2024 in data["years"]
 
 
+def test_stats_carry_the_same_days_a_year_earlier(authed_client):
+    authed_client.post("/mood/update", json={"year": 2024, "month": 5, "day": 11, "mood": "great"})
+    authed_client.post("/mood/update", json={"year": 2025, "month": 5, "day": 11, "mood": "good"})
+    data = authed_client.get("/stats/data?year=2025").json
+    assert len(data["trend_last_year"]) == len(data["trend"])
+    assert [d["d"] for d in data["trend_last_year"] if d["v"]] == ["2024-05-11"]
+
+
 def test_export_everything(authed_client):
     import json
     import zipfile
