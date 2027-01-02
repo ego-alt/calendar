@@ -457,9 +457,8 @@ def test_stats_days_carry_their_marks(authed_client):
     _upload(authed_client, 2026, 5, 11)
     _upload(authed_client, 2026, 5, 12)
     days = {d["d"]: d for d in authed_client.get("/stats/data?year=2026").json["days"]}
-    assert days["2026-05-11"]["m"] is True and days["2026-05-11"]["a"] is True
-    assert days["2026-05-12"].get("a") is True and "m" not in days["2026-05-12"]
-    assert "m" not in days["2026-05-13"]
+    marks = {d: (days[d]["marker"], days[d]["photo"]) for d in ("2026-05-11", "2026-05-12", "2026-05-13")}
+    assert marks == {"2026-05-11": (True, True), "2026-05-12": (False, True), "2026-05-13": (False, False)}
 
 
 def test_export_everything(authed_client):

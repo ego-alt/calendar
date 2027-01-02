@@ -230,20 +230,20 @@ def get_stats_data(user_id: int, year: int | None = None) -> dict:
         log.date: MOOD_BY_KEY[log.mood_key] for log in logs if log.mood_key
     }
     marked = {log.date for log in logs if log.has_marker}
-    holding = {log.date for log in logs if log.attachments}
+    pictured = {log.date for log in logs if log.attachments}
 
-    # Every day of the period, coloured if logged; "m" and "a" mark the days
-    # carrying a marker or a photo or ticket, and are left out when not.
+    # Every day of the period, coloured if logged, with its marker and photo.
     days = []
     d = start
     while d <= end:
         m = mood_by_date.get(d)
-        day = {"d": d.isoformat(), "c": m.color if m else None, "n": m.name if m else None}
-        if d in marked:
-            day["m"] = True
-        if d in holding:
-            day["a"] = True
-        days.append(day)
+        days.append({
+            "d": d.isoformat(),
+            "c": m.color if m else None,
+            "n": m.name if m else None,
+            "marker": d in marked,
+            "photo": d in pictured,
+        })
         d += timedelta(days=1)
 
     window = mood_by_date

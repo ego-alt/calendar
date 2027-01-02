@@ -21,7 +21,11 @@
 .st-weekday, .st-days::before { position: sticky; left: 0; z-index: 1; grid-column: 1; }
 .st-days::before { content: ""; grid-row: 1 / -1; margin-right: -3px; background: var(--color-bg-base); }   /* weeks scroll under it */
 .st-weekday { line-height: var(--tile); }
-.st-tile { box-sizing: border-box; border: 1px solid var(--color-border); border-radius: var(--radius-mark); cursor: pointer; }   /* the year's days, smaller */
+.st-month { display: contents; }
+.st-month-name { grid-area: 1 / var(--week) / auto / span 4; }
+.st-year, .st-month .year-weekday, .st-tile > span { display: none; }
+.st-tile { grid-area: calc(var(--weekday) + 1) / var(--week); box-sizing: border-box; border: 1px solid var(--color-border); border-radius: var(--radius-mark); cursor: pointer; }   /* the year's days, smaller */
+.st-tile::after { content: none; }
 .st-tile:hover { border-color: var(--color-text-muted); }
 .st-legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); margin-top: var(--space-4); }
 
@@ -62,9 +66,16 @@
 .st-export { display: block; width: fit-content; margin: var(--space-8) 0 var(--space-4) calc(-1 * var(--space-1)); font-size: var(--text-xs); }
 @media (max-width: 640px) {
     .st-toggles button { min-height: 44px; margin: -12px 0; }
-    .st-scroll { overflow-x: visible; }
-    .st-days { display: block; width: auto; }
-    .st-days::before { display: none; }
-    .st-days .year-day { cursor: pointer; }
-    .st-days .year-day:hover { border-color: var(--color-text-muted); }
+    /* the days as the Year view has them: small months, two to a row */
+    .st-days { grid-template: none / repeat(2, minmax(0, 1fr)); gap: var(--space-4) var(--space-3); width: auto; }
+    .st-days::before, .st-weekday { display: none; }
+    .st-month { display: grid; grid-template-columns: repeat(7, 1fr); align-content: start; gap: 2px; }
+    .st-month-name { grid-area: auto / 1 / auto / -1; }
+    .st-year { display: inline; }
+    .st-month .year-weekday { display: block; font-size: var(--text-xs); }
+    .st-tile { grid-area: auto / var(--weekday); }
+    .st-tile::after { content: attr(data-day); }
+    .st-tile > span { display: block; }
+    .st-tile .photo-notch { top: 1px; left: 1px; width: 4px; height: 3px; border-width: 1px; }
+    .st-tile .year-marker { left: 1px; bottom: 1px; width: 3px; height: 3px; }
 }
