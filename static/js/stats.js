@@ -19,9 +19,12 @@ function renderStats(data) {
         `<span class="diary-mood" style="--mood: ${m.color}"><span class="mood-dot" aria-hidden="true"></span>${escapeHtml(m.name)}</span>`).join("");
     renderWeekdays(data);
     renderMoodWith(data.mood_with);
-    const weeks = $("statsScroll");
-    weeks.scrollLeft = weeks.scrollWidth;   // the latest in sight
     renderTrend();
+}
+
+function showLatestWeeks() {
+    const weeks = document.getElementById("statsScroll");
+    weeks.scrollLeft = weeks.scrollWidth;
 }
 
 /** A column for each week, Monday at the top, with the months along it. */
@@ -29,8 +32,11 @@ function renderDays(days) {
     const dates = days.map((d) => parseLocalDateTime(`${d.d} 00:00:00`));
     const lead = (dates[0].getDay() + 6) % 7;   // days of the first week before the period starts
     const column = (i) => Math.floor((i + lead) / 7) + 2;
-    const months = dates.map((date, i) => date.getDate() === 1
-        ? `<span class="st-axis" style="grid-area: 1 / ${column(i)} / auto / span 4">${MONTH_ABBR[date.getMonth()]}</span>` : "");
+    const starts = dates.flatMap((date, i) => date.getDate() === 1 ? [i] : []);
+    const months = starts.map((i, n) => {
+        const end = n + 1 < starts.length ? column(starts[n + 1]) : column(days.length - 1) + 1;
+        return `<div class="st-axis" style="grid-area: 1 / ${column(i)} / auto / ${end}"><span class="st-month">${MONTH_ABBR[dates[i].getMonth()]}</span></div>`;
+    });
     const weekdays = [1, 3, 5, 0].map((day) => `<span class="st-axis st-weekday" style="grid-row: ${(day + 6) % 7 + 2}">${WEEKDAY_ABBR[day]}</span>`);
     const tiles = days.map((d, i) => `<div class="st-tile" data-date="${d.d}" title="${formatDate(dates[i])} · ${d.n || "no mood"}"
         style="grid-area: ${(i + lead) % 7 + 2} / ${column(i)}${d.c ? `; background: ${d.c}` : ""}"></div>`);

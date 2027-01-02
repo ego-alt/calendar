@@ -21,13 +21,16 @@
     async function loadStats() {
         const year = statsYear;
         const status = byId("statsStatus");
-        const say = (html, isError) => { status.innerHTML = html; status.classList.toggle("failed", isError); status.hidden = false; };
+        const say = (html, isError) => { status.innerHTML = html; status.classList.toggle("failed", isError); status.hidden = false; byId("statsBody").hidden = true; };
+        let drawn = false;
         renderStatsTitle();
         try {
             await read("/stats/data" + (year ? `?year=${year}` : ""), (data) => {
                 statsYears = data.years;
                 renderStatsTitle();
                 renderStats(data);
+                if (!drawn) showLatestWeeks();   // fresher data leaves the strip where you scrolled it
+                drawn = true;
             }, { wanted: () => year === statsYear, waiting: () => say("Loading your stats…", false) });
         } catch (error) {
             say(failed(error, "stats-retry"), true);   // the error line carries its own "!"
