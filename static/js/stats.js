@@ -24,22 +24,17 @@ function renderStats(data) {
     renderTrend();
 }
 
-/** Every day once, by month: stats.css lays them out as a strip with a column for each week,
- *  Monday at the top, or on a phone as the Year view's small months. */
+/** A column for each week, Monday at the top, with the months along it. */
 function renderDays(days) {
-    const lead = (parseLocalDateTime(`${days[0].d} 00:00:00`).getDay() + 6) % 7;   // days of the first week before the period starts
-    const weekdays = [1, 3, 5, 0].map((day) => `<span class="st-axis st-weekday" style="grid-row: ${(day + 6) % 7 + 2}">${WEEKDAY_ABBR[day]}</span>`);
-    const letters = [..."MTWTFSS"].map((w) => `<span class="year-weekday">${w}</span>`).join("");
+    const dates = days.map((d) => parseLocalDateTime(`${d.d} 00:00:00`));
+    const lead = (dates[0].getDay() + 6) % 7;   // days of the first week before the period starts
     const column = (i) => Math.floor((i + lead) / 7) + 2;
-    const tile = (d, i) => `<div class="year-day st-tile" data-date="${d.d}" data-day="${Number(d.d.slice(8))}"
-        title="${formatDate(parseLocalDateTime(`${d.d} 00:00:00`))} · ${d.n || "no mood"}"
-        style="--week: ${column(i)}; --weekday: ${(i + lead) % 7 + 1}${d.c ? `; background: ${d.c}` : ""}">${
-        d.photo ? '<span class="photo-notch" aria-hidden="true"></span>' : ""}${
-        d.marker ? '<span class="year-marker" aria-hidden="true"></span>' : ""}</div>`;
-    const monthStart = (d, i) => `<section class="st-month"><span class="st-axis st-month-name" style="--week: ${column(i)}">${
-        MONTH_ABBR[Number(d.d.slice(5, 7)) - 1]}<span class="st-year"> ${d.d.slice(0, 4)}</span></span>${letters}`;
-    const months = days.map((d, i) => (d.d.endsWith("-01") ? `${i ? "</section>" : ""}${monthStart(d, i)}` : "") + tile(d, i));
-    document.getElementById("statsDays").innerHTML = `${weekdays.join("")}${months.join("")}</section>`;
+    const months = dates.map((date, i) => date.getDate() === 1
+        ? `<span class="st-axis" style="grid-area: 1 / ${column(i)} / auto / span 4">${MONTH_ABBR[date.getMonth()]}</span>` : "");
+    const weekdays = [1, 3, 5, 0].map((day) => `<span class="st-axis st-weekday" style="grid-row: ${(day + 6) % 7 + 2}">${WEEKDAY_ABBR[day]}</span>`);
+    const tiles = days.map((d, i) => `<div class="st-tile" data-date="${d.d}" title="${formatDate(dates[i])} · ${d.n || "no mood"}"
+        style="grid-area: ${(i + lead) % 7 + 2} / ${column(i)}${d.c ? `; background: ${d.c}` : ""}"></div>`);
+    document.getElementById("statsDays").innerHTML = [...months, ...weekdays, ...tiles].join("");
 }
 
 function renderTrend() {

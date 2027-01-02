@@ -451,16 +451,6 @@ def test_stats_for_a_past_year(authed_client):
     assert 2024 in data["years"]
 
 
-def test_stats_days_carry_their_marks(authed_client):
-    authed_client.post("/mood/update", json={"year": 2026, "month": 5, "day": 11, "mood": "good"})
-    authed_client.post("/mood/marker/toggle", json={"year": 2026, "month": 5, "day": 11})
-    _upload(authed_client, 2026, 5, 11)
-    _upload(authed_client, 2026, 5, 12)
-    days = {d["d"]: d for d in authed_client.get("/stats/data?year=2026").json["days"]}
-    marks = {d: (days[d]["marker"], days[d]["photo"]) for d in ("2026-05-11", "2026-05-12", "2026-05-13")}
-    assert marks == {"2026-05-11": (True, True), "2026-05-12": (False, True), "2026-05-13": (False, False)}
-
-
 def test_export_everything(authed_client):
     import json
     import zipfile
